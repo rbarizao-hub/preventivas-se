@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preventivas SE</title>
+<meta name="claude:search" content="Aplicativo de campo para registrar manutenção preventiva de equipamentos de subestação: reguladores de tensão, religadores, TPs, reatores de aterramento e transformadores. O técnico escolhe o equipamento e o tipo de manutenção, preenche os ensaios com cálculo automático e gera relatório em PDF e planilha. Visual de instrumento de medição, cinza alumínio com ponteiro laranja.">
+<meta name="theme-color" content="#16181a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: ferramenta de campo, direta, sem enfeite
+   IDEA: a ficha de ensaio da Copel virando instrumento de bolso
+   PICTURE: a própria lista de ensaios com status, como um painel de mostradores
+   COLOUR and TYPE: alumínio, preto e ponteiro laranja; fonte do sistema (funciona offline)
+   LAYOUT: uma coluna, barra superior escura, abas embaixo, tabelas roláveis */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e2023);--ink:light-dark(#141517,#eceef0);--mut:light-dark(#5d636b,#9aa1a9);--line:light-dark(#d4d7db,#33373c);--acc:#ff4f00;--ok:light-dark(#137a43,#4ccf86);--warn:light-dark(#a86400,#ffb547);--bad:light-dark(#c62828,#ff6b6b);--in:light-dark(#f4f5f6,#26292d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:84px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;background:#16181a;color:#fff;display:flex;align-items:center;gap:8px;padding:10px max(4vw,12px);border-bottom:3px solid var(--acc)}
+.top h1{font-size:19px;margin:0;font-weight:650;line-height:1.2;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top #back{background:none;border:0;color:#fff;font-size:30px;line-height:1;width:44px;height:44px;margin-left:-8px;cursor:pointer}
+.dial{width:30px;height:30px;flex:none}
+main{max-width:820px;margin:0 auto;padding:16px max(4vw,12px)}
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{background:none;border:0;color:var(--mut);font:600 13px system-ui;padding:10px 4px 12px;min-height:58px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
+.tabs button svg{width:22px;height:22px}.tabs button.on{color:var(--ink)}.tabs button.on svg{color:var(--acc)}
+</style>
+<header class="top"><button id="back" data-a="back" aria-label="Voltar" hidden>‹</button>
+<svg class="dial" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#5d636b" stroke-width="2.5"/><path d="M6 19a10 10 0 0 1 18 0" fill="none" stroke="#9aa1a9" stroke-width="2" stroke-dasharray="1.5 2.2"/><path d="M15 17 22 9" stroke="#ff4f00" stroke-width="2.6" stroke-linecap="round"/><circle cx="15" cy="17" r="2.4" fill="#fff"/></svg>
+<h1 id="ttl">Preventivas SE</h1></header>
+<style>
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:10px 18px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);font:600 16px system-ui;cursor:pointer;text-align:center}
+.btn.big{width:100%;min-height:58px;font-size:18px;background:var(--acc);color:#fff;margin-bottom:14px}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.danger{color:var(--bad)}.btn.danger:not(.ghost){background:var(--bad);color:#fff}.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.list{display:grid;gap:10px}.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:8px}
+.card{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--ink);font:inherit;cursor:pointer;width:100%}
+.card.add b{font-size:17px}.card.add span,.card small{color:var(--mut);font-size:13.5px;line-height:1.35}
+.mc-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.mc-top b{font-size:17px}
+.tipo{font-size:13px;color:var(--mut);white-space:nowrap}.mc-sub,.mc-foot{font-size:14px;color:var(--mut)}
+.bar2{height:5px;border-radius:3px;background:var(--in);margin:8px 0 4px;overflow:hidden}.bar2 i{display:block;height:100%;background:var(--acc)}
+.t-bad{color:var(--bad);font-style:normal;font-weight:600}.t-warn{color:var(--warn);font-style:normal;font-weight:600}
+.eqc{flex-direction:row;align-items:center;gap:12px}.eqc img,.eqc .ph{width:52px;height:52px;border-radius:8px;object-fit:cover;flex:none}.eqc .ph{display:grid;place-items:center;background:#16181a;color:#fff;font-weight:700;font-size:13px;border-bottom:3px solid var(--acc)}
+.eqc>span:last-child{display:flex;flex-direction:column}
+.empty{padding:28px 18px;text-align:center;color:var(--mut);background:var(--card);border:1.5px dashed var(--line);border-radius:12px}
+.search{width:100%;font:16px system-ui;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:12px}
+.alert{background:color-mix(in srgb,var(--warn) 16%,transparent);border-left:4px solid var(--warn);padding:10px 12px;border-radius:6px;font-size:15px}
+.sec{font-size:14px;color:var(--mut);margin:22px 0 8px;font-weight:650}
+.step{font-weight:700;margin:4px 0 10px}.hint{color:var(--mut);font-size:14px;margin:6px 0}.lead{margin:0 0 14px}.lead small{color:var(--mut)}
+.mt b{font-size:17px}.mt span{font-size:13.5px;color:var(--mut);margin-top:6px}
+</style>
+<main id="app"><p class="hint">Carregando…</p></main>
+<style>
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.box h3{margin:0 0 10px;font-size:16px}.box h3 small{color:var(--mut);font-weight:500}
+.flds{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--mut)}.fld small{font-weight:500}
+.fld input,.fld select,.fld textarea{font:16px system-ui;padding:10px 11px;border-radius:8px;border:1px solid var(--line);background:var(--in);color:var(--ink);min-height:44px;width:100%}
+.box>.fld{margin-top:4px}
+.eqhead{display:flex;flex-direction:column;align-items:flex-start;width:100%;background:#16181a;color:#fff;border:0;border-radius:12px;padding:14px;margin-bottom:12px;text-align:left;font:inherit;cursor:pointer}
+.eqhead b{font-size:18px}.eqhead span{font-size:13.5px;color:#b7bcc2}
+.tlist{display:grid;gap:6px}.trow{display:flex;gap:6px}
+.tbtn{flex:1;display:flex;align-items:center;gap:10px;background:var(--in);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:56px}
+.tbtn .n{width:26px;height:26px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:700;flex:none}
+.tn{flex:1;display:flex;flex-direction:column;font-weight:600;font-size:15px;line-height:1.3}.tn small{font-weight:400;color:var(--mut);font-size:12.5px}
+.help{width:48px;flex:none;border-radius:10px;border:1.5px solid var(--acc);background:transparent;color:var(--acc);font:800 20px system-ui;cursor:pointer}
+.chip{font-size:12.5px;font-weight:700;padding:4px 9px;border-radius:20px;white-space:nowrap;flex:none}
+.chip.pend{background:var(--card);color:var(--mut);border:1px solid var(--line)}.chip.part{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.chip.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}.chip.done{background:var(--card);color:var(--ink);border:1px solid var(--ink)}
+.chip.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}.chip.bad{background:var(--bad);color:#fff}.chip.na{color:var(--mut);text-decoration:line-through}
+.more summary{cursor:pointer;color:var(--acc);font-weight:650;padding:10px 0;min-height:44px}
+.lrow{display:flex;justify-content:space-between;gap:8px;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:12px 2px;font:inherit;color:var(--ink);cursor:pointer;text-align:left;min-height:46px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.seg button{min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:var(--in);color:var(--ink);font:600 14px system-ui;cursor:pointer;padding:6px}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.exrow{display:flex;gap:8px;align-items:flex-end;margin-bottom:8px}.exrow .fld:first-child{flex:2}.exrow .fld{flex:1}
+.mini{min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--in);color:var(--ink);cursor:pointer;font:14px system-ui}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.actions .btn{flex:1 1 160px}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.photos figure{margin:0;display:flex;flex-direction:column;gap:5px}.photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;cursor:zoom-in}
+.photos input{font:14px system-ui;padding:7px;border-radius:6px;border:1px solid var(--line);background:var(--in);color:var(--ink)}
+.addph{display:grid;place-items:center;aspect-ratio:4/3;border:2px dashed var(--line);border-radius:8px;color:var(--mut);font-weight:650;cursor:pointer}
+.crit label{display:flex;flex-direction:column;gap:2px}.crit small{color:var(--mut)}.cin{display:flex;align-items:center;gap:8px;margin-top:8px}
+.cin input{width:120px;font:16px system-ui;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--in);color:var(--ink);text-align:right}
+</style>
+<style>
+.thead{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--mut);font-size:14px;margin-bottom:10px}
+.na{display:flex;gap:10px;align-items:center;font-size:15px;margin:0 0 12px;min-height:44px}.na input{width:22px;height:22px;accent-color:var(--acc)}
+.dim{opacity:.35;pointer-events:none}
+.utabs{display:flex;gap:6px;margin:12px 0 8px;overflow-x:auto}.utabs button{flex:1 0 auto;min-height:44px;padding:6px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:650 15px system-ui;cursor:pointer}
+.utabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:8px 0 12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+thead th{font-size:12.5px;color:var(--mut);font-weight:650;white-space:nowrap;background:var(--in);position:sticky;top:0}
+tbody th{white-space:nowrap;font-weight:650;font-size:13.5px}
+.grid input{width:84px;font:16px system-ui;padding:8px 6px;border-radius:6px;border:1px solid var(--line);background:var(--in);color:var(--ink);text-align:right;min-height:40px}
+.grid td.calc,.grid td.prev,.grid td.fix{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.grid td.prev{color:var(--mut);font-weight:400}.grid th.calc,.grid th.prev{text-align:right}
+.ev{min-width:30px}.ev small{display:block;font-size:11.5px;color:var(--mut);max-width:180px;white-space:normal;line-height:1.25}
+.ev-ok{color:var(--ok);font-weight:800;font-size:13px}.ev-warn{color:#fff;background:var(--warn);border-radius:50%;display:inline-grid;place-items:center;width:20px;height:20px;font-weight:800}.ev-bad{color:#fff;background:var(--bad);border-radius:50%;display:inline-grid;place-items:center;width:20px;height:20px;font-weight:800}
+.evd{color:var(--mut)}.evi{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--mut);color:var(--mut);font-size:12px;font-style:italic}
+.chk select{font:15px system-ui;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--in);color:var(--ink);min-height:42px;min-width:96px}
+.chk select.isok{border-color:var(--ok)}.chk select.isbad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,var(--in))}
+.chk td:first-child{min-width:170px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 4px;font:12.5px/1.2 system-ui;color:var(--mut);cursor:pointer;text-align:center;min-height:62px}
+.kpi b{display:block;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}.kpi.bad b{color:var(--bad)}.kpi.warn b{color:var(--warn)}.kpi.ok b{color:var(--ok)}.kpi.on{outline:2.5px solid var(--ink);outline-offset:-1px}
+.pbar{height:6px;border-radius:3px;background:var(--line);margin:10px 0 12px;overflow:hidden}.pbar i{display:block;height:100%;background:var(--ok)}
+.pfil{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;margin-bottom:8px}.pfil select{font:15px system-ui;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:46px}
+.pit{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px}.pl{display:flex;flex-direction:column;min-width:0}.pl b{font-size:16px}.pl small{font-size:13px}
+.tag{font-style:normal;color:var(--acc);font-weight:700}.sec small{color:var(--mut);font-weight:500}
+table.kv th{white-space:nowrap;color:var(--mut);font-weight:600;width:1%}table.kv td.small{font-size:12.5px;word-break:break-all}
+.alert.bk{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:12px}.alert{margin:0 0 12px}
+tr.st-ok>th{box-shadow:inset 4px 0 var(--ok)}tr.st-warn>th{box-shadow:inset 4px 0 var(--warn);color:var(--warn)}tr.st-bad>th{box-shadow:inset 4px 0 var(--bad);color:var(--bad)}
+.evs{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px}.evs li{padding:8px 10px;border-radius:8px;font-size:14.5px;border-left:4px solid}.evs li.warn{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}.evs li.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.evok{color:var(--ok);font-weight:650;margin:0 0 12px}
+</style>
+<nav class="tabs">
+<button data-a="tab" data-t="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M7 17h6"/></svg>Programação</button>
+<button data-a="tab" data-t="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Manutenções</button>
+<button data-a="tab" data-t="equips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="7" width="14" height="13" rx="1.5"/><path d="M8 7V4M12 7V3M16 7V4M9 12h6"/></svg>Equipamentos</button>
+<button data-a="tab" data-t="dados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>Dados</button>
+</nav>
+<div id="sheet" class="sheet" hidden></div>
+<div id="toast" role="status"></div>
+<style>
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet[hidden]{display:none}
+.sh-in{position:relative;background:var(--card);color:var(--ink);width:min(720px,100%);max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:20px 20px calc(24px + env(safe-area-inset-bottom));border-top:4px solid var(--acc)}
+.sh-in h2{margin:0 44px 2px 0;font-size:21px;line-height:1.2}.sh-in h4{margin:16px 0 4px;font-size:15px;color:var(--acc)}
+.sh-in ol,.sh-in ul{padding-left:20px;margin:4px 0}.sh-in li{margin:4px 0}.crit-t{background:var(--in);padding:10px 12px;border-radius:8px;font-weight:550}
+.warn-l li::marker{color:var(--bad)}.sh-in .x{position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;background:var(--in);color:var(--ink);border-radius:50%;font-size:24px;cursor:pointer}
+.sh-in img.big{width:100%;border-radius:8px}.ask{font-size:17px;margin:8px 44px 18px 0}.row{display:flex;gap:10px}.row .btn{flex:1}
+#toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);background:#16181a;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:.2s;max-width:90vw;z-index:20}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:600px){.top h1{font-size:17px}.flds{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.seg button{font-size:13px}}
+@media(max-width:380px){.flds{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>
+{
+const APPV = '0.3 (jan/2027)';
+const PUBLIC = true;
+// ===== Definições: equipamentos, tipos de manutenção, ensaios, critérios =====
+// Tabelas de correção extraídas das fichas Copel (aba de correção / t_cor)
+// FP: [temp, col B óleo c/ respiradouro ou conservador, col C selado/vedação a gás, col E TCs/TPs]
+const TAB = {"fp":[[0.0,1.56,1.57,1.67],[1.0,1.54,1.54,1.64],[2.0,1.52,1.5,1.61],[3.0,1.5,1.47,1.58],[4.0,1.48,1.44,1.55],[5.0,1.46,1.41,1.52],[6.0,1.45,1.37,1.49],[7.0,1.44,1.34,1.46],[8.0,1.43,1.31,1.43],[9.0,1.41,1.28,1.4],[10.0,1.38,1.25,1.36],[11.0,1.35,1.22,1.33],[12.0,1.31,1.19,1.3],[13.0,1.27,1.16,1.27],[14.0,1.24,1.14,1.23],[15.0,1.2,1.11,1.19],[16.0,1.16,1.09,1.16],[17.0,1.12,1.07,1.12],[18.0,1.08,1.05,1.08],[19.0,1.04,1.02,1.04],[20.0,1.0,1.0,1.0],[21.0,0.96,0.98,0.97],[22.0,0.91,0.96,0.93],[23.0,0.87,0.94,0.9],[24.0,0.83,0.92,0.86],[25.0,0.79,0.9,0.83],[26.0,0.76,0.88,0.8],[27.0,0.73,0.86,0.77],[28.0,0.7,0.84,0.74],[29.0,0.67,0.82,0.71],[30.0,0.63,0.8,0.69],[31.0,0.6,0.78,0.67],[32.0,0.58,0.76,0.65],[33.0,0.56,0.75,0.62],[34.0,0.53,0.73,0.6],[35.0,0.51,0.71,0.58],[36.0,0.49,0.7,0.56],[37.0,0.47,0.69,0.54],[38.0,0.45,0.67,0.52],[39.0,0.44,0.66,0.5],[40.0,0.42,0.65,0.48],[41.0,0.4,0.63,0.47],[42.0,0.38,0.62,0.45],[43.0,0.37,0.6,0.44],[44.0,0.36,0.59,0.42],[45.0,0.34,0.57,0.41],[46.0,0.33,0.56,null],[47.0,0.31,0.55,null],[48.0,0.3,0.54,null],[49.0,0.29,0.52,null],[50.0,0.28,0.51,null],[52.0,0.26,0.49,null],[54.0,0.23,0.47,null],[56.0,0.21,0.45,null],[58.0,0.18,0.43,null],[60.0,0.17,0.41,null],[62.0,0.16,0.4,null],[64.0,0.15,0.38,null],[66.0,0.14,0.36,null],[68.0,0.13,0.35,null],[70.0,0.12,0.33,null]],"mg":[[0.0,0.0056],[1.0,0.006],[2.0,0.0064],[3.0,0.0069],[4.0,0.0074],[5.0,0.0079],[6.0,0.0085],[7.0,0.0091],[8.0,0.0098],[9.0,0.0105],[10.0,0.0112],[11.0,0.012],[12.0,0.0129],[13.0,0.0138],[14.0,0.0148],[15.0,0.0158],[16.0,0.017],[17.0,0.0182],[18.0,0.0195],[19.0,0.0209],[20.0,0.0224],[21.0,0.024],[22.0,0.0257],[23.0,0.0275],[24.0,0.0295],[25.0,0.0316],[26.0,0.0339],[27.0,0.0363],[28.0,0.0389],[29.0,0.0417],[30.0,0.0447],[31.0,0.0479],[32.0,0.0513],[33.0,0.0549],[34.0,0.0589],[35.0,0.0631],[36.0,0.0676],[37.0,0.0724],[38.0,0.0776],[39.0,0.0832],[40.0,0.0891],[41.0,0.0955],[42.0,0.1023],[43.0,0.1096],[44.0,0.1175],[45.0,0.1259],[46.0,0.1349],[47.0,0.1445],[48.0,0.1549],[49.0,0.1659],[50.0,0.1778],[51.0,0.1905],[52.0,0.2042],[53.0,0.2188],[54.0,0.2344],[55.0,0.2512],[56.0,0.2691],[57.0,0.2884],[58.0,0.309],[59.0,0.3311],[60.0,0.3548],[61.0,0.3802],[62.0,0.4074],[63.0,0.4365]]};
+const lk = (arr, t, i) => { let v = null; for (const r of arr) { if (r[0] <= t && r[i] != null) v = r[i]; } return v; };
+const K = {
+  fp: (col, t) => t == null ? null : lk(TAB.fp, t, { B: 1, C: 2, E: 3 }[col] || 1),
+  mg: t => t == null ? null : (t > 63 ? Math.pow(2, (t - 75) / 10) : lk(TAB.mg, t, 1)),
+  cu: t => t == null ? null : 309.5 / (234.5 + t)
+};
+
+// Critérios editáveis (tela "Critérios")
+const CRIT = [
+  ['rigMin', 'Rigidez dielétrica mínima do óleo (regulador, reator, transformador)', null, 'kV (2,5 mm)', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fpRegMax', 'FP do isolamento a 20 °C, regulador em uso: investigar acima de', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fpRegNovo', 'FP do isolamento a 20 °C, regulador na recepção: até', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['megRegNovo', 'Megger do regulador na recepção, a 75 °C: acima de', null, 'MΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['colarRegNovo', 'Colar quente do regulador na recepção: até', null, 'mW', 'Importe o conteúdo técnico (aba Dados)'],
+  ['colarMax', 'Colar quente (regulador em uso, transformador e reator): até', null, 'mW', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fpTf', 'FP do isolamento a 20 °C, transformador e reator: até', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['megTf', 'Megger de transformador e reator a 75 °C (1 min): acima de', null, 'MΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fpBucha', 'FP do isolamento principal (C1) de buchas a 20 °C: abaixo de', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['dervMin', 'Isolamento da derivação de ensaio da bucha (0,5 kV): acima de', null, 'MΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['iexcVar', 'Corrente de excitação: aumento em relação ao anterior que pede investigação', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['ohmTfVar', 'Resistência dos enrolamentos de transformador/reator: desvio máximo', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['rtErro', 'Erro máximo da relação de transformação', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['tcErro', 'Erro máximo da relação de TCs', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fpTcTp', 'FP a 20 °C de TC/TP a óleo (isolamento global): até', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fpTpH1', 'FP a 20 °C de TP a óleo, cruzado energizando H1: até', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fpTpH2', 'FP a 20 °C de TP a óleo, cruzado energizando H2: até', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['megSec', 'Megger de secundários de TC/TP e TCs de bucha (0,5 kV): acima de', null, 'MΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['megPrim', 'Megger de TC/TP, primário-massa e primário-secundário: acima de', null, 'MΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['ohmVar', 'Variação máx. da resistência de enrolamento de TC/TP em relação ao anterior', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['fiaMin', 'Megger da fiação de acessórios (0,5 kV): acima de', null, 'MΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['z0Erro', 'Erro máximo da Z0 medida em relação à placa/fábrica', null, '%', 'Importe o conteúdo técnico (aba Dados)'],
+  ['contDeriv', 'Resistência de contato do CDC do regulador (contato de derivação): máx.', null, 'µΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['contInv', 'Resistência de contato do contato de inversão (+1/−1) do regulador: máx.', null, 'µΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['adrCont', 'Resistência de contato do religador, máx. (modelo fora da lista)', null, 'µΩ', 'Importe o conteúdo técnico (aba Dados)'],
+  ['adrMeg', 'Megger do religador, mín. (modelo fora da lista)', null, 'MΩ', 'Importe o conteúdo técnico (aba Dados)']
+];
+
+const pnum = s => { if (typeof s === 'number') return s; s = String(s ?? '').replace(/[^\d.,]/g, ''); if (!s) return NaN; if (/,/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); return parseFloat(s); };
+// Critérios por modelo de religador (MITs de roteiro por fabricante e roteiro regional Noroeste/2021)
+const ADRM = {'Cooper microprocessado 34,5 kV': {}, 'Cooper microprocessado 13,8 kV': {}, 'McGraw Edison VSO / VSML': {}, 'Brush PMR': {}, 'McGraw Edison RVE / RX / WE': {}, 'McGraw Edison CXE / MLE': {}, 'Westinghouse ESV / ESM / ESVA': {}, 'McGraw Edison KF / KFE': {}};
+const TAPS = ['2R', '1R', 'N'].concat(Array.from({ length: 16 }, (_, i) => (i + 1) + 'L'));
+const tapN = k => k === 'N' ? 0 : k.endsWith('R') ? -parseInt(k) : parseInt(k);
+const SEG = '';
+const URA = '';
+
+// ---------- helpers de avaliação ----------
+const ok = m => ['ok', m || ''];
+const warn = m => ['warn', m];
+const bad = m => ['bad', m];
+const has = v => v !== '' && v != null && !isNaN(v);
+
+// ---------- ENSAIOS ----------
+// form.kind: 'grid' | 'check'
+// grid: units(bool: uma tabela por unidade), rows(ctx)->[{k,l}], cols:[{k,l,t:'num'|'text'|'sel'|'calc'|'prev',o,f,d,of}], ev(r,ctx,row)->[status,msg]
+const T = {};
+
+// ===== comuns =====
+T.rig_oleo = {
+  n: 'Rigidez dielétrica do óleo', ref: 'ASTM D-877 / ITEE 071.001',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: ctx => ctx.units.length ? ctx.units.map((u, i) => ({ k: 'u' + i, l: u })) : [{ k: 'a1', l: '1ª amostra' }, { k: 'a2', l: '2ª amostra' }],
+    cols: [
+      { k: 'l1', l: '1ª', t: 'num' }, { k: 'l2', l: '2ª', t: 'num' }, { k: 'l3', l: '3ª', t: 'num' }, { k: 'l4', l: '4ª', t: 'num' }, { k: 'l5', l: '5ª', t: 'num' },
+      { k: 'med', l: 'Média kV', t: 'calc', d: 1, f: r => { const v = [r.l1, r.l2, r.l3, r.l4, r.l5].filter(has); return v.length === 5 ? v.reduce((a, b) => a + b) / 5 : null; } },
+      { k: 'pq', l: 'P / Q', t: 'calc', f: r => { const v = [r.l1, r.l2, r.l3, r.l4, r.l5].filter(has); if (v.length < 5) return null; const s = v.slice().sort((a, b) => a - b); const P = 3 * (s[4] - s[0]), Q = s[1]; r._P = P; r._Q = Q; return fmt(P, 1) + ' / ' + fmt(Q, 1); } }
+    ],
+    ev: (r, c) => { if (r.med == null) return null; if (r._P > r._Q) return warn('P > Q: colher nova amostra e repetir'); const md = c.eq.tipo === 'ADR' && ADRM[c.eq.mod]; const lim = md && md.rig ? md.rig : c.cfg.rigMin; return r.med >= lim ? ok() : bad('Abaixo de ' + lim + ' kV'); }
+  }
+};
+
+T.fp_oleo = {
+  n: 'Fator de potência do óleo', ref: 'Ficha RTA item 3.7.2',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['tamo', 'Temperatura da amostra', 'num', '°C']],
+    rows: ctx => ctx.units.length ? ctx.units.map((u, i) => ({ k: 'u' + i, l: u })) : [{ k: 'a1', l: 'Amostra' }],
+    cols: [{ k: 'mva', l: 'mVA', t: 'num' }, { k: 'mw', l: 'mW', t: 'num' },
+    { k: 'fp', l: 'FP %', t: 'calc', d: 3, f: r => has(r.mva) && has(r.mw) && r.mva ? r.mw / r.mva * 100 : null },
+    { k: 'fp20', l: 'FP 20 °C', t: 'calc', d: 3, f: (r, c) => { const t = has(c.f.tamo) ? c.f.tamo : c.t; const k = K.fp('B', t); return r.fp != null && k ? r.fp * k : null; } }],
+    ev: r => r.fp20 != null ? ['info', 'Comparar com anterior'] : null
+  }
+};
+
+// ===== REGULADOR =====
+T.vis_reg = {
+  n: 'Inspeção visual externa', ref: 'MIT 161910 item 2.2',
+  help: null,
+  form: {
+    kind: 'check', sev: 'warn', units: true, opts: ['OK', 'Anormal', 'N/A'], bad: ['Anormal'],
+    items: [['vaz', 'Vazamento de óleo'], ['niv', 'Nível do óleo'], ['pin', 'Pintura e corrosão'], ['agua', 'Água na caixa do controle eletrônico'], ['porc', 'Porcelanas das buchas (quebras/trincas)'], ['pr', 'Para-raios by-pass'], ['reg', 'Registros'], ['ruido', 'Ruídos anormais'], ['poe', 'Excesso de poeira / objetos estranhos'], ['ace', 'Outros acessórios externos']]
+  }
+};
+
+T.oper_reg = {
+  n: 'Ensaios operacionais', ref: 'MIT 161910 item 2.2',
+  help: null,
+  form: {
+    kind: 'check', units: true, opts: ['OK', 'Falha', 'N/A'], bad: ['Falha'],
+    items: [['cmd', 'Comandos aumentar e diminuir'], ['fc', 'Fins de curso'], ['ind', 'Indicador de posições'], ['pont', 'Retorno dos ponteiros de máx. e mín.'], ['lneu', 'Lâmpada de luz neutra'], ['lad', 'Lâmpadas de aumentar e diminuir'], ['temp', 'Temporização'], ['lim', 'Chaves limitadoras da faixa de regulação']]
+  }
+};
+
+T.megger_reg = {
+  n: 'Resistência de isolamento (megger)', ref: 'MIT 161910 / ITEE 013.003',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['kv', 'Tensão de ensaio', 'num', 'kV', 2.5], ['inst', 'Nº do instrumento (95-)', 'text'], ['desl', 'Desligado há', 'num', 'h']],
+    rows: ctx => ctx.units.map((u, i) => ({ k: 'u' + i, l: u, ui: i })),
+    cols: [{ k: 'con', l: 'Conexão', t: 'fix', v: 'S+L+SL → M' },
+    { k: 'mo', l: 'MΩ 1 min', t: 'num' },
+    { k: 'r75', l: 'MΩ 75 °C', t: 'calc', d: 1, f: (r, c) => has(r.mo) && c.t != null ? r.mo * K.mg(c.t) : null },
+    { k: 'rmin', l: 'Rmín', t: 'calc', d: 1, f: (r, c, row) => { const u = c.eq.units[row.ui] || {}; return has(u.kv) && has(u.kva) ? 0.025 * u.kv * 1000 / Math.sqrt(u.kva) : null; } },
+    { k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'r75', d: 1 }],
+    ev: (r, c) => { if (r.mo == null || r.mo === '') return null; if (r.r75 == null) return warn('Informe a temperatura nos dados gerais'); if (c.m.tipo === 'R' && r.r75 < c.cfg.megRegNovo) return bad('Recepção: abaixo de ' + c.cfg.megRegNovo + ' MΩ a 75 °C'); if (r.rmin == null) return ['info', 'Cadastre tensão e potência para calcular o Rmín']; return r.r75 >= r.rmin ? ok() : bad('Abaixo do mínimo do MIT: avaliar secagem'); }
+  }
+};
+
+T.fp_reg = {
+  n: 'Fator de potência global do isolamento', ref: 'MIT 161910 / ITEE 013.004',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['col', 'Tabela de correção', 'sel', '', 'B', [['B', 'Óleo c/ respiradouro/conservador'], ['C', 'Selado / vedação a gás']]]],
+    rows: ctx => ctx.units.map((u, i) => ({ k: 'u' + i, l: u })),
+    cols: [{ k: 'mva', l: 'mVA', t: 'num' }, { k: 'mw', l: 'mW', t: 'num' },
+    { k: 'fpm', l: 'FP% lido', t: 'num', ph: 'se direto' },
+    { k: 'fp20', l: 'FP 20 °C', t: 'calc', d: 2, f: (r, c) => { const fp = has(r.mva) && has(r.mw) && r.mva ? r.mw / r.mva * 100 : (has(r.fpm) ? r.fpm : null); const k = K.fp(c.f.col || 'B', c.t); return fp != null && k ? fp * k : null; } },
+    { k: 'ant', l: 'Anterior', t: 'prev', of: 'fp20', d: 2 }],
+    ev: (r, c) => { if (r.fp20 == null) return (has(r.mw) || has(r.fpm)) ? warn('Informe a temperatura nos dados gerais') : null; const lim = c.m.tipo === 'R' ? c.cfg.fpRegNovo : c.cfg.fpRegMax; return r.fp20 <= lim ? ok() : warn('Acima de ' + lim + '%: investigar (comparar com megger)'); }
+  }
+};
+
+T.colar_reg = {
+  n: 'Colar quente nas buchas', ref: 'MIT 161910 / ITEE 013.004',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: ctx => ctx.units.map((u, i) => ({ k: 'u' + i, l: u })),
+    cols: [{ k: 's', l: 'S mW', t: 'num' }, { k: 'l', l: 'L mW', t: 'num' }, { k: 'sl', l: 'SL mW', t: 'num' }],
+    ev: (r, c) => { const v = [r.s, r.l, r.sl].filter(has); if (!v.length) return null; const lim = c.m.tipo === 'R' ? c.cfg.colarRegNovo : c.cfg.colarMax; return Math.max(...v) <= lim ? ok() : warn('Bucha acima de ' + lim + ' mW'); }
+  }
+};
+
+const ohmCols = [{ k: 'rm', l: 'R medida Ω', t: 'num' },
+{ k: 'rc', l: 'R − cabos', t: 'calc', d: 4, f: (r, c) => has(r.rm) ? r.rm - (has(c.f.rcab) ? c.f.rcab : 0) : null },
+{ k: 'r75', l: 'R 75 °C', t: 'calc', d: 4, f: (r, c) => r.rc != null && c.t != null ? r.rc * K.cu(c.t) : null }];
+
+T.ohm_deriv_reg = {
+  n: 'Resistência ôhmica do enrolamento de derivação', ref: 'MIT 161910 / ITEE 013.005',
+  help: null,
+  form: {
+    kind: 'grid', units: true, fields: [['inst', 'Nº da ponte (95-)', 'text'], ['rcab', 'Resistência dos cabos', 'num', 'Ω']],
+    rows: () => TAPS.map(k => ({ k, l: k })), cols: ohmCols,
+    ev: r => r.rm != null && r.rm !== '' ? ['info', ''] : null
+  }
+};
+
+T.ohm_exc_reg = {
+  n: 'Resistência ôhmica do enrolamento de excitação', ref: 'MIT 161910 / ITEE 013.005',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº da ponte (95-)', 'text'], ['rcab', 'Resistência dos cabos', 'num', 'Ω']],
+    rows: ctx => ctx.units.map((u, i) => ({ k: 'u' + i, l: u })), cols: ohmCols.concat([{ k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'r75', d: 4 }]),
+    ev: r => has(r.rm) ? ['info', ''] : null
+  }
+};
+
+T.rt_reg = {
+  n: 'Relação de transformação (todas as posições)', ref: 'MIT 161910 / ITEE 013.002',
+  help: null,
+  form: {
+    kind: 'grid', units: true, fields: [['inst', 'Nº do TTR (95-)', 'text']],
+    rows: () => TAPS.map(k => ({ k, l: k })),
+    cols: [{ k: 'calc', l: 'Calculada', t: 'calc', d: 5, f: (r, c, row) => 1 + tapN(row.k) * 0.00625 },
+    { k: 'med', l: 'Medida', t: 'num' },
+    { k: 'err', l: 'Erro %', t: 'calc', d: 2, f: r => has(r.med) ? (r.med - r.calc) / r.calc * 100 : null }],
+    ev: (r, c) => r.err == null ? null : Math.abs(r.err) <= c.cfg.rtErro ? ok() : bad('Erro acima de ' + c.cfg.rtErro + '%')
+  }
+};
+
+T.rt_tptc_reg = {
+  n: 'Relação dos TPs e do TC internos', ref: 'MIT 161910 / ITEE 070.005',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: ctx => ctx.units.flatMap((u, i) => [['tp1', 'RTP 1'], ['tp2', 'RTP 2'], ['tc', 'RTC']].map(([k, l]) => ({ k: 'u' + i + k, l: u + ' · ' + l }))),
+    cols: [{ k: 'pl', l: 'Placa', t: 'num' }, { k: 'me', l: 'Medida', t: 'num' },
+    { k: 'err', l: 'Erro %', t: 'calc', d: 2, f: r => has(r.pl) && has(r.me) && r.pl ? (r.me - r.pl) / r.pl * 100 : null }],
+    ev: (r, c) => r.err == null ? null : Math.abs(r.err) <= c.cfg.rtErro ? ok() : bad('Erro acima de ' + c.cfg.rtErro + '%')
+  }
+};
+
+T.interna_reg = {
+  n: 'Manutenção interna (abertura do tanque)', ref: 'MIT 161910 item 2.7',
+  help: null,
+  form: {
+    kind: 'grid', units: true, fields: [['ura', 'URA na abertura', 'num', '%'], ['hexp', 'Tempo de exposição da parte ativa', 'num', 'h']],
+    rows: () => [['cd', 'Resist. contato de derivação (µΩ)'], ['ci', 'Resist. contato de inversão +1/−1 (µΩ)'], ['fo', 'Folga roda dentada (mm)'], ['am', 'Amplitude da corrente (mm)'], ['em', 'Empenamento roda dentada (mm)'], ['es', 'Estanqueidade 0,2 kgf/cm² (1 = ok, 0 = vazou)'], ['dc', 'Desgaste dos contatos (1 = ok, 0 = trocar)']].map(([k, l]) => ({ k, l })),
+    cols: [{ k: 'v', l: 'Valor', t: 'num' }],
+    ev: (r, c, row) => {
+      if (!has(r.v)) return null; const v = r.v, C = c.cfg;
+      const lim = { cd: v < C.contDeriv, ci: v < C.contInv, fo: v >= 0.1 && v <= 0.3, am: v > 15 && v < 25, em: v <= 5, es: v === 1, dc: v === 1 }[row.k];
+      return lim ? ok() : bad('Fora do limite do MIT');
+    }
+  }
+};
+
+// ===== TP =====
+T.vis_tp = {
+  n: 'Inspeção visual', ref: 'Ficha TTP',
+  help: null,
+  form: { kind: 'check', sev: 'warn', units: true, opts: ['Bom', 'Ruim', 'N/A'], bad: ['Ruim'], items: [['oleo', 'Nível de óleo'], ['porc', 'Estado da porcelana'], ['pin', 'Pintura'], ['ater', 'Aterramento'], ['bor', 'Bornes secundários (régua)']] }
+};
+
+T.megger_tp = {
+  n: 'Resistência de isolamento (megger)', ref: 'Ficha TTP',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: ctx => ctx.units.flatMap((u, i) => [['pm', 'Prim → Massa', 2.5], ['ps', 'Prim → Sec (G)', 2.5], ['sm', 'Sec → Massa', 0.5]].map(([k, l, kv]) => ({ k: 'u' + i + k, l: u + ' · ' + l, kv }))),
+    cols: [{ k: 'kv', l: 'kV', t: 'fix', v: (row) => row.kv }, { k: 'mo', l: 'MΩ 1 min', t: 'num' }, { k: 'ant', l: 'Anterior', t: 'prev', of: 'mo', d: 0 }],
+    ev: (r, c, row) => { if (!has(r.mo)) return null; const lim = /sm$/.test(row.k) ? c.cfg.megSec : c.cfg.megPrim; return r.mo >= lim ? ok() : bad('Abaixo de ' + lim + ' MΩ'); }
+  }
+};
+
+T.fp_tp = {
+  n: 'Fator de potência do isolamento (TP a óleo)', ref: 'Ficha TTP / MIT 164321 item 7.2',
+  onlyIf: eq => eq.iso !== 'Seco',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: ctx => ctx.units.flatMap((u, i) => [['g', 'H global'], ['h1', 'H1 cruzado'], ['h2', 'H2 cruzado'], ['c1', 'Colar H1'], ['c2', 'Colar H2']].map(([k, l]) => ({ k: 'u' + i + k, l: u + ' · ' + l, ty: k }))),
+    cols: [{ k: 'mva', l: 'mVA', t: 'num' }, { k: 'mw', l: 'mW', t: 'num' },
+    { k: 'fp20', l: 'FP 20 °C', t: 'calc', d: 2, f: (r, c) => { const k = K.fp('E', c.t); return has(r.mva) && has(r.mw) && r.mva && k ? r.mw / r.mva * 100 * k : null; } }],
+    ev: (r, c, row) => { if (r.fp20 == null) return has(r.mw) ? ['info', ''] : null; const lim = row.ty === 'h1' ? c.cfg.fpTpH1 : row.ty === 'h2' ? c.cfg.fpTpH2 : row.ty === 'g' ? c.cfg.fpTcTp : null; if (lim == null) return ['info', '']; return r.fp20 <= lim ? ok() : bad('Acima de ' + lim + '%'); }
+  }
+};
+
+T.rt_tp = {
+  n: 'Relação de transformação e polaridade', ref: 'Ficha TTP / MIT 164321 item 7.1',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['pol', 'Polaridade', 'sel', '', '', [['', '—'], ['Subtrativa', 'Subtrativa'], ['Aditiva', 'Aditiva']]]],
+    rows: ctx => ctx.units.flatMap((u, i) => [1, 2, 3].map(n => ({ k: 'u' + i + 'e' + n, l: u + ' · Enrol. ' + n }))),
+    cols: [{ k: 'bor', l: 'Bornes', t: 'text' }, { k: 'rc', l: 'Calculada', t: 'num' }, { k: 're', l: 'Encontrada', t: 'num' },
+    { k: 'err', l: 'Erro %', t: 'calc', d: 2, f: r => has(r.rc) && has(r.re) && r.rc ? (r.re - r.rc) / r.rc * 100 : null }],
+    ev: (r, c) => { if (r.err == null) return null; const ex = parseFloat(String(c.eq.exat || '').replace(',', '.')); const lim = isNaN(ex) ? c.cfg.rtErro : ex; return Math.abs(r.err) <= lim ? ok() : bad('Erro acima de ' + lim + '%'); }
+  }
+};
+
+T.ohm_tp = {
+  n: 'Resistência elétrica dos enrolamentos', ref: 'Ficha TTP / MIT 164321 item 7',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['rcab', 'Resistência dos cabos', 'num', 'Ω']],
+    rows: ctx => ctx.units.flatMap((u, i) => [1, 2, 3].map(n => ({ k: 'u' + i + 'e' + n, l: u + ' · Enrol. ' + n }))),
+    cols: [{ k: 'bor', l: 'Bornes', t: 'text' }].concat(ohmCols, [{ k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'r75', d: 4 }]),
+    ev: (r, c) => { if (r.r75 == null) return has(r.rm) ? ['info', ''] : null; if (!has(r.ant)) return ['info', 'Sem ensaio anterior para comparar']; const v = (r.r75 - r.ant) / r.ant * 100; return Math.abs(v) <= c.cfg.ohmVar ? ok() : warn('Variou ' + v.toFixed(2) + '% em relação ao anterior'); }
+  }
+};
+
+// ===== RELIGADOR =====
+T.vis_adr = {
+  n: 'Inspeção visual', ref: 'MIT 161922 / MIT 164324 item 6.9.1',
+  help: null,
+  form: { kind: 'check', sev: 'warn', opts: ['OK', 'Anormal', 'N/A'], bad: ['Anormal'], items: [['buc', 'Buchas / isolamento polimérico (trincas, flanges, conectores)'], ['ani', 'Proteção contra animais nas buchas'], ['est', 'Estrutura suporte (parafusos, fixação, nivelamento)'], ['ater', 'Aterramento do tanque e do controle'], ['tq', 'Tanque (pintura, estanqueidade, registro, visor de nível)'], ['ind', 'Indicador de posição aberto/fechado'], ['mol', 'Indicador de molas carregadas/descarregadas'], ['mec', 'Caixa do mecanismo (aquecimento, blocos terminais, fusíveis, vedação)'], ['ctl', 'Caixa do controle (aquecimento, fechaduras, vedação, lâmpadas)'], ['bat', 'Bateria do controle'], ['cab', 'Cabo de controle'], ['cont', 'Contador de operações']] }
+};
+T.oper_adr = {
+  n: 'Ensaios operacionais', ref: 'MIT 161922 item 2.1.1 / MIT 164324 item 6.9.6',
+  help: null,
+  form: { kind: 'check', opts: ['OK', 'Falha', 'N/A'], bad: ['Falha'], items: [['loc', 'Fechamento e abertura — elétrico local'], ['rem', 'Fechamento e abertura — elétrico remoto'], ['man', 'Fechamento e abertura — manual'], ['blq', 'Bloqueio de religamento (local/remoto)'], ['sin', 'Sinalização de estado (lâmpadas / supervisório)']] }
+};
+T.megger_adr = {
+  n: 'Resistência de isolamento (megger)', ref: 'MIT 161922 / MIT 164324 item 6.9.2',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['kv', 'Tensão de ensaio', 'num', 'kV', 2.5]],
+    rows: () => [1, 2, 3].map(n => ({ k: 'p' + n, l: 'Polo ' + n })),
+    cols: [{ k: 'ab', l: 'Aberto MΩ', t: 'text' }, { k: 'fe', l: 'Fechado MΩ', t: 'text' }],
+    ev: (r, c) => { if (!r.ab && !r.fe) return null; const md = ADRM[c.eq.mod]; const la = md ? md.ab : c.cfg.adrMeg, lf = md ? md.fe : c.cfg.adrMeg; if (!has(la)) return ['info', '']; const a = pnum(r.ab), f = pnum(r.fe); if (r.ab && !isNaN(a) && a < la) return bad('Aberto abaixo de ' + la + ' MΩ'); if (r.fe && !isNaN(f) && f < lf) return bad('Fechado abaixo de ' + lf + ' MΩ'); return ok(); }
+  }
+};
+T.contato_adr = {
+  n: 'Resistência ôhmica dos contatos', ref: 'Ficha ADR',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: () => [1, 2, 3].map(n => ({ k: 'p' + n, l: 'Polo ' + n })),
+    cols: [{ k: 'l1', l: '1ª µΩ', t: 'num' }, { k: 'l2', l: '2ª µΩ', t: 'num' }, { k: 'l3', l: '3ª µΩ', t: 'num' },
+    { k: 'med', l: 'Média', t: 'calc', d: 2, f: r => { const v = [r.l1, r.l2, r.l3].filter(has); return v.length ? v.reduce((a, b) => a + b) / v.length : null; } },
+    { k: 'ant', l: 'Anterior', t: 'prev', of: 'med', d: 1 }],
+    ev: (r, c) => { if (r.med == null) return null; const md = ADRM[c.eq.mod]; const m = has(c.eq.contMax) ? c.eq.contMax : md ? md.ct : c.cfg.adrCont; if (!has(m)) return ['info', 'Defina o máximo do fabricante']; return r.med <= m ? ok() : bad('Acima de ' + m + ' µΩ'); }
+  }
+};
+
+// ===== RTA =====
+T.vis_rta = {
+  n: 'Verificação visual', ref: 'Ficha RTA item 2 / MIT 161903 item 3',
+  help: null,
+  form: { kind: 'check', sev: 'warn', opts: ['Bom', 'Ruim', 'N/A'], bad: ['Ruim'], items: [['niv', 'Nível do óleo'], ['ved', 'Vedação'], ['atq', 'Aterramento do tanque'], ['sil', 'Sílica-gel / secador'], ['atn', 'Aterramento do neutro'], ['buc', 'Buchas (trincas, vazamento nos flanges)'], ['cab', 'Cabos forçando as buchas'], ['reg', 'Registros e válvulas na posição de operação'], ['tub', 'Registros, bujões, tubulações e juntas'], ['fia', 'Réguas e fiação'], ['cor', 'Corrosão / pintura / vazamentos'], ['cx', 'Caixa de ligações'], ['ape', 'Limpeza e reapertos (buchas e aterramentos)']] }
+};
+T.func_rta = {
+  n: 'Funcionamento dos acessórios', ref: 'Ficha RTA item 2.1 / MIT 161903',
+  help: null,
+  form: { kind: 'check', opts: ['Sim', 'Não', 'N/A'], bad: ['Não'], items: [['bha', 'Relé Buchholz — alarme'], ['bhd', 'Relé Buchholz — desligamento'], ['tta', 'Termômetro topo de óleo — alarme'], ['ttd', 'Termômetro topo de óleo — desligamento'], ['nmx', 'Indicador de nível — alarme máx.'], ['nmn', 'Indicador de nível — alarme mín.'], ['vaa', 'Válvula de alívio — alarme'], ['vad', 'Válvula de alívio — desligamento']] }
+};
+const fiaEv = (r, c) => { if (!r.mo) return null; const v = pnum(r.mo); if (isNaN(v)) return ['info', '']; return v >= c.cfg.fiaMin ? ok() : bad('Abaixo de ' + c.cfg.fiaMin + ' MΩ'); };
+T.megger_rta = {
+  n: 'Resistência de isolamento (megger)', ref: 'Ficha RTA 3.1 / MIT 164324 item 6.19.3',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['desl', 'Desligado há', 'num', 'h']],
+    rows: () => [{ k: 'g', l: 'H0+H1+H2+H3 → M' }],
+    cols: [{ k: 'mo', l: 'MΩ 1 min', t: 'num' }, { k: 'm10', l: 'MΩ 10 min', t: 'num' }, { k: 'r75', l: 'MΩ 75 °C', t: 'calc', d: 1, f: (r, c) => has(r.mo) && c.t != null ? r.mo * K.mg(c.t) : null }, { k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'r75', d: 1 }],
+    ev: (r, c) => { if (!has(r.mo)) return null; if (r.r75 == null) return warn('Informe a temperatura'); return r.r75 >= c.cfg.megTf ? ok() : bad('Abaixo de ' + c.cfg.megTf + ' MΩ a 75 °C'); }
+  }
+};
+T.fp_rta = {
+  n: 'Fator de potência do isolamento e colar quente', ref: 'Ficha RTA 3.3 / MIT 164324 itens 6.19.2 e 6.19.6',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: () => [{ k: 'g', l: 'Global H→M', ty: 'g' }].concat(['H0', 'H1', 'H2', 'H3'].map(b => ({ k: 'c' + b, l: 'Colar ' + b }))),
+    cols: [{ k: 'mva', l: 'mVA', t: 'num' }, { k: 'mw', l: 'mW', t: 'num' }, { k: 'fp20', l: 'FP 20 °C', t: 'calc', d: 3, f: (r, c, row) => { if (row.ty !== 'g') return null; const k = K.fp('B', c.t); return has(r.mva) && has(r.mw) && r.mva && k ? r.mw / r.mva * 100 * k : null; } }, { k: 'ant', l: 'Anterior', t: 'prev', of: 'fp20', d: 3 }],
+    ev: (r, c, row) => { if (row.ty !== 'g') return has(r.mw) ? (r.mw <= c.cfg.colarMax ? ok() : warn('Colar acima de ' + c.cfg.colarMax + ' mW')) : null; if (r.fp20 == null) return has(r.mw) ? warn('Informe a temperatura') : null; return r.fp20 <= c.cfg.fpTf ? ok() : warn('Acima de ' + c.cfg.fpTf + '%: investigar'); }
+  }
+};
+T.ohm_rta = {
+  n: 'Resistência elétrica do enrolamento', ref: 'Ficha RTA 3.4',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['rcab', 'Resistência dos cabos', 'num', 'Ω']],
+    rows: () => ['H0 − H1', 'H0 − H2', 'H0 − H3'].map((l, i) => ({ k: 'f' + i, l })), cols: ohmCols.concat([{ k: 'dev', l: 'Desvio da média %', t: 'calc', d: 2, f: (r, c) => { const v = c.all.map(x => x.r75).filter(x => x != null); if (v.length < 3 || r.r75 == null) return null; const m = v.reduce((a, b) => a + b) / v.length; return (r.r75 - m) / m * 100; } }, { k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'r75', d: 4 }]),
+    ev: (r, c) => { if (r.r75 == null) return has(r.rm) ? ['info', ''] : null; if (!has(r.ant)) return ['info', '']; const v = (r.r75 - r.ant) / r.ant * 100; return Math.abs(v) <= c.cfg.ohmTfVar ? ok() : warn('Variou ' + v.toFixed(1) + '% em relação ao anterior'); }
+  }
+};
+T.megger_fiacao_rta = {
+  n: 'Resistência de isolamento da fiação', ref: 'Ficha RTA 3.5 / MIT 161903',
+  help: null,
+  form: { kind: 'grid', fields: [['kv', 'Tensão usada', 'num', 'kV', 0.5], ['inst', 'Nº do instrumento', 'text']], rows: () => [['26', '26 Topo de óleo'], ['63', '63 Relé Buchholz'], ['71', '71 Nível de óleo'], ['tc', 'TC']].map(([k, l]) => ({ k, l })), cols: [{ k: 'mo', l: 'MΩ', t: 'text' }], ev: (r, c) => fiaEv(r, c) }
+};
+T.z0_rta = {
+  n: 'Impedância de sequência zero (Z0)', ref: 'Ficha RTA 3.6 / MIT 161903',
+  help: null,
+  form: {
+    kind: 'grid', fields: [], rows: () => [{ k: 'z', l: 'H0 − (H1+H2+H3)' }],
+    cols: [{ k: 'i', l: 'I aplicada A', t: 'num' }, { k: 'v', l: 'V lida', t: 'num' }, { k: 'z0', l: 'Z0 Ω/fase', t: 'calc', d: 3, f: r => has(r.i) && has(r.v) && r.i ? 3 * r.v / r.i : null }, { k: 'err', l: 'Erro %', t: 'calc', d: 2, f: (r, c) => r.z0 != null && has(c.eq.z0) ? (r.z0 - c.eq.z0) / c.eq.z0 * 100 : null }],
+    ev: (r, c) => { if (r.z0 == null) return null; if (r.err == null || !has(c.cfg.z0Erro)) return ['info', '']; return Math.abs(r.err) <= c.cfg.z0Erro ? ok() : bad('Erro acima de ' + c.cfg.z0Erro + '%'); }
+  }
+};
+const tcHelp = null;
+const tcRatio = s => { const m = String(s || '').match(/([\d.,]+)\s*[:/]\s*([\d.,]+)/); return m ? parseFloat(m[1].replace(',', '.')) / parseFloat(m[2].replace(',', '.')) : null; };
+const tcCols = [{ k: 'pl', l: 'Relação placa', t: 'text' }, { k: 're', l: 'Encontrada', t: 'num' }, { k: 'err', l: 'Erro %', t: 'calc', d: 2, f: r => { const p = tcRatio(r.pl); return p && has(r.re) ? (r.re - p) / p * 100 : null; } }, { k: 'res', l: 'Resist. mΩ', t: 'num' }, { k: 'ant', l: 'Resist. anterior', t: 'prev', of: 'res', d: 1 }];
+const tcEv = (r, c) => { if (r.err == null) return has(r.res) ? ['info', ''] : null; if (!has(c.cfg.tcErro)) return ['info', '']; return Math.abs(r.err) <= c.cfg.tcErro ? ok() : bad('Erro acima de ' + c.cfg.tcErro + '%'); };
+const tcRows = ctx => { const e = ctx.eq; if (e.tipo === 'TC') return ctx.units.flatMap((u, i) => Array.from({ length: Math.max(1, +e.nuc || 2) }, (_, n) => ({ k: 'u' + i + 'n' + (n + 1), l: u + ' · núcleo ' + (n + 1) }))); if (e.tipo === 'RTA') return [{ k: 'tc1', l: 'TC-1' }, { k: 'tc2', l: 'TC-2' }]; return String(e.tcs || '200/5;200/5;200/5;200/5;450/5').split(';').map((v, i) => ({ k: 't' + i, l: 'TC-' + (i + 1) + ' (' + v.trim() + ')' })); };
+T.megger_tc = {
+  n: 'Resistência de isolamento dos TCs', ref: 'MIT 164324 itens 6.14.3, 6.17.14 e 6.19.8',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']], rows: tcRows,
+    cols: [{ k: 'pm', l: 'Prim→Massa MΩ', t: 'text' }, { k: 'ps', l: 'Prim→Sec MΩ', t: 'text' }, { k: 'sm', l: 'Sec→Massa MΩ', t: 'text' }],
+    ev: (r, c) => { const v = { pm: pnum(r.pm), ps: pnum(r.ps), sm: pnum(r.sm) }; if ([r.pm, r.ps, r.sm].every(x => !x)) return null; if (r.sm && v.sm < c.cfg.megSec) return bad('Sec→Massa abaixo de ' + c.cfg.megSec + ' MΩ'); if ((r.pm && v.pm < c.cfg.megPrim) || (r.ps && v.ps < c.cfg.megPrim)) return bad('Primário abaixo de ' + c.cfg.megPrim + ' MΩ'); return ok(); }
+  }
+};
+const SATI = [20, 40, 80, 160, 320, 640, 1000];
+T.sat_tc = {
+  n: 'Curva de saturação dos TCs', ref: 'MIT 164324 item 6.14.6 / roteiro de reatores',
+  help: null,
+  form: { kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']], rows: tcRows, cols: [{ k: 'fe', l: 'Fechamento', t: 'text' }].concat(SATI.map(i => ({ k: 'i' + i, l: i + ' mA → V', t: 'num' }))), ev: r => SATI.some(i => has(r['i' + i])) ? ['info', ''] : null }
+};
+T.tc_rta = {
+  n: 'TC de proteção do H0', ref: 'Ficha RTA 3.2 / MIT 161903', help: tcHelp,
+  form: {
+    kind: 'grid', fields: [['met', 'Método', 'sel', '', 'TTR', [['TTR', 'TTR (item 1)'], ['Tensão', 'Tensão aplicada (item 2)']]], ['ex1', 'Exatidão TC-1', 'text', '', '50VA 10P20'], ['ex2', 'Exatidão TC-2', 'text', '', '10VA 10P20']],
+    rows: () => ['TC-1', 'TC-2'].flatMap((tc, j) => ['S1-S5', 'S1-S4', 'S2-S5', 'S1-S3', 'S1-S2', 'S3-S5', 'S4-S5', 'S2-S3'].map((d, i) => ({ k: 't' + j + i, l: tc + ' · ' + (i + 1), def: [500, 400, 300, 250, 200, 150, 100, 50][i] + ':' + (j ? 1 : 5), def_cx: d }))),
+    cols: [{ k: 'cx', l: 'Conexão', t: 'text' }].concat(tcCols), ev: tcEv
+  }
+};
+
+// ===== TRANSFORMADOR =====
+const ders = eq => String(eq.ders || '34500;33750;33000;32250;31500').split(/[;\s]+/).map(Number).filter(x => x > 0);
+T.vis_tf = {
+  n: 'Inspeção de buchas e acessórios', ref: 'MIT 161913 itens 3.1.2 e 3.1.3',
+  help: null,
+  form: { kind: 'check', sev: 'warn', opts: ['Bom', 'Ruim', 'N/A'], bad: ['Ruim'], items: [['porc', 'Porcelanas das buchas (limpeza, trincas)'], ['term', 'Terminais e flanges das buchas'], ['deri', 'Derivações de tensão/ensaio das buchas'], ['cabo', 'Cabos forçando as buchas'], ['vbuc', 'Vazamento / nível de óleo das buchas'], ['ind', 'Indicadores de nível (TF e comutador)'], ['niv', 'Nível de óleo (TF e comutador)'], ['reg', 'Registros, bujões, tubulações e juntas'], ['pin', 'Pintura, corrosão e vazamentos no tanque'], ['fia', 'Fiação e blocos terminais'], ['cons', 'Conservador, secador de ar e sílica-gel'], ['cx', 'Caixa de ligações, resistores de aquecimento e iluminação'], ['ape', 'Limpeza e reapertos gerais']] }
+};
+T.acess_tf = {
+  n: 'Ensaios de acessórios', ref: 'MIT 161913 / MIT 164324 item 6.17.13',
+  help: null,
+  form: { kind: 'check', opts: ['OK', 'Falha', 'N/A'], bad: ['Falha'], items: [['bh', 'Relé Buchholz'], ['term', 'Termômetro de topo de óleo / sistema digital'], ['img', 'Imagem térmica (se houver)'], ['nmag', 'Indicador magnético de nível'], ['val', 'Válvula de alívio de pressão'], ['vent', 'Ventiladores (se houver)'], ['cal', 'Calefação e iluminação da caixa de auxiliares']] }
+};
+T.fp_tf = {
+  onlyIf: eq => !(eq.tipo === 'TSA' && /sem H0/.test(eq.h0 || '')),
+  n: 'Fator de potência do isolamento', ref: 'Roteiro de ensaios TF 34,5 kV item 4.5 / ITEE 004.005',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']],
+    rows: () => [['ch', 'CH  (H · M · g X)'], ['chx', 'CHX (H · X · UST)'], ['cx', 'CX  (X · M · g H)']].map(([k, l]) => ({ k, l })),
+    cols: [{ k: 'mva', l: 'mVA', t: 'num' }, { k: 'mw', l: 'mW', t: 'num' }, { k: 'f60', l: 'FP% lido', t: 'num', ph: 'se direto' },
+    { k: 'fp20', l: 'FP 20 °C', t: 'calc', d: 3, f: (r, c) => { const fp = has(r.mva) && has(r.mw) && r.mva ? r.mw / r.mva * 100 : (has(r.f60) ? r.f60 : null); const k = K.fp('B', c.t); return fp != null && k ? fp * k : null; } },
+    { k: 'ant', l: 'Anterior', t: 'prev', of: 'fp20', d: 3 }],
+    ev: (r, c) => { if (r.fp20 == null) return (has(r.mw) || has(r.f60)) ? warn('Informe a temperatura') : null; return r.fp20 <= c.cfg.fpTf ? ok() : warn('Acima de ' + c.cfg.fpTf + '%: investigar'); }
+  }
+};
+T.iexc_tf = {
+  n: 'Corrente de excitação', ref: 'ITEE 004.003 / MIT 164324 item 6.17.21',
+  help: null,
+  form: { kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['tap', 'Posição do comutador', 'text']], rows: () => ['H1', 'H2', 'H3'].map(h => ({ k: h, l: h + ' − H0' })), cols: [{ k: 'kv', l: 'kV', t: 'num' }, { k: 'ma', l: 'Ie mA', t: 'num' }, { k: 'ant', l: 'Anterior', t: 'prev', of: 'ma', d: 2 }, { k: 'var', l: 'Variação %', t: 'calc', d: 1, f: r => has(r.ma) && has(r.ant) && r.ant ? (r.ma - r.ant) / r.ant * 100 : null }], ev: (r, c) => { if (!has(r.ma)) return null; if (r.var == null) return ['info', '']; return r.var > 10 ? bad('Aumentou ' + r.var.toFixed(1) + '%: falha grave provável') : r.var > c.cfg.iexcVar ? warn('Aumentou ' + r.var.toFixed(1) + '%: investigar') : ok(); } }
+};
+T.megger_tf = {
+  onlyIf: eq => !(eq.tipo === 'TSA' && /sem H0/.test(eq.h0 || '')),
+  n: 'Resistência de isolamento (megger) e IP', ref: 'Roteiro de ensaios TF 34,5 kV item 4.2 / ITEE 004.007',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº Copel (95-)', 'text'], ['desl', 'Desligado há', 'num', 'h']],
+    rows: () => [['rh', 'RH (H · M · g X)'], ['rhx', 'RHX (H · X · g M)'], ['rx', 'RX (X · M · g H)']].map(([k, l]) => ({ k, l })),
+    cols: [{ k: 'm1', l: 'MΩ 1 min', t: 'num' }, { k: 'm10', l: 'MΩ 10 min', t: 'num' }, { k: 'ip', l: 'IP', t: 'calc', d: 2, f: r => has(r.m1) && has(r.m10) && r.m1 ? r.m10 / r.m1 : null }, { k: 'r75', l: '1 min 75 °C', t: 'calc', d: 1, f: (r, c) => has(r.m1) && c.t != null ? r.m1 * K.mg(c.t) : null }, { k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'r75', d: 1 }],
+    ev: (r, c) => { if (!has(r.m1)) return null; if (r.r75 != null && r.r75 < c.cfg.megTf) return bad('Abaixo de ' + c.cfg.megTf + ' MΩ a 75 °C'); if (r.ip == null) return ['info', 'Informe a leitura de 10 min para o IP']; const ip = r.ip; return ip <= 1 ? bad('IP ' + ip.toFixed(2) + ': a resistência não cresceu (regra geral: IP > 1)') : ip < 1.5 ? warn('IP ' + ip.toFixed(2) + ': ruim pela tabela do roteiro — comparar com o histórico') : ip < 2 ? warn('IP ' + ip.toFixed(2) + ': duvidoso') : ok('IP ' + (ip < 3 ? 'aceitável' : ip < 4 ? 'bom' : 'excelente')); }
+  }
+};
+T.rt_tf = {
+  n: 'Relação de transformação', ref: 'Ficha TFV / MIT 164321 item 5',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['grp', 'Grupo de ligação confirmado', 'sel', '', '', [['', '—'], ['Yd1', 'Yd1'], ['Yd7', 'Yd7'], ['Yd11', 'Yd11'], ['YNd1', 'YNd1'], ['Dyn1', 'Dyn1'], ['Outro', 'Outro']]]],
+    rows: ctx => ders(ctx.eq).map((v, i) => ({ k: 'd' + (i + 1), l: (i + 1) + ' · ' + v + ' V', v })),
+    cols: [{ k: 'rc', l: 'Calculada', t: 'calc', d: 4, f: (r, c, row) => { const vs = c.eq.vsec || 13800; const kk = { 'Yd': 1 / Math.sqrt(3), 'Dy': Math.sqrt(3), '1': 1 }[c.eq.k || 'Yd']; return row.v / vs * kk; } },
+    { k: 'a', l: 'H1 med.', t: 'num' }, { k: 'b', l: 'H2 med.', t: 'num' }, { k: 'cc', l: 'H3 med.', t: 'num' },
+    { k: 'emax', l: 'Maior erro %', t: 'calc', d: 2, f: r => { const e = [r.a, r.b, r.cc].filter(has).map(x => (x - r.rc) / r.rc * 100); return e.length ? e.reduce((p, x) => Math.abs(x) > Math.abs(p) ? x : p, 0) : null; } }],
+    ev: (r, c) => r.emax == null ? null : Math.abs(r.emax) <= c.cfg.rtErro ? ok() : bad('Erro acima de ' + c.cfg.rtErro + '%')
+  }
+};
+T.ohm_tf = {
+  n: 'Resistência elétrica dos enrolamentos', ref: 'Roteiro de ensaios TF 34,5 kV item 4.6 / ITEE 004.006',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['met', 'Método', 'sel', '', 'Kelvin', [['Wheatstone', 'Wheatstone'], ['Kelvin', 'Kelvin'], ['Queda de tensão', 'Queda de tensão']]], ['der', 'Derivação em uso (manutenção)', 'text', '', '']],
+    rows: ctx => { const all = ders(ctx.eq).map((v, i) => ({ k: 'd' + (i + 1), l: 'AT der. ' + (i + 1) + ' (' + v + ' V)' })); const d = parseInt(ctx.f.der); const at = ctx.m.tipo !== 'R' && d > 0 && all[d - 1] ? [all[d - 1]] : all; return at.concat([{ k: 'bt', l: 'BT (X)' }]); },
+    cols: [{ k: 'a', l: 'Fase 1 Ω', t: 'num' }, { k: 'b', l: 'Fase 2 Ω', t: 'num' }, { k: 'cc', l: 'Fase 3 Ω', t: 'num' },
+    { k: 'm75', l: 'Média 75 °C', t: 'calc', d: 4, f: (r, c) => { const v = [r.a, r.b, r.cc].filter(has); return v.length && c.t != null ? v.reduce((p, x) => p + x) / v.length * K.cu(c.t) : null; } },
+    { k: 'dev', l: 'Desvio entre fases %', t: 'calc', d: 2, f: r => { const v = [r.a, r.b, r.cc].filter(has); if (v.length < 3) return null; const m = v.reduce((p, x) => p + x) / 3; return Math.max(...v.map(x => Math.abs(x - m) / m * 100)); } },
+    { k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'm75', d: 4 }],
+    ev: (r, c) => { if (r.m75 == null) return r.dev != null ? ['info', ''] : null; if (r.dev != null && r.dev > c.cfg.ohmTfVar) return warn('Fases diferem ' + r.dev.toFixed(1) + '%'); if (!has(r.ant)) return ['info', '']; const v = (r.m75 - r.ant) / r.ant * 100; return Math.abs(v) <= c.cfg.ohmTfVar ? ok() : warn('Variou ' + v.toFixed(1) + '% em relação ao anterior'); }
+  }
+};
+T.tc_tf = {
+  n: 'TCs de bucha', ref: 'Ficha TFV / MIT 161913', help: tcHelp,
+  form: { kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']], rows: ctx => String(ctx.eq.tcs || '200/5;200/5;200/5;200/5;450/5').split(';').map((v, i) => ({ k: 't' + i, l: 'TC-' + (i + 1), def: v.trim() })), cols: tcCols, ev: tcEv }
+};
+T.fiacao_tf = {
+  n: 'Resistência de isolamento da fiação', ref: 'Ficha TFV / MIT 161913',
+  help: T.megger_fiacao_rta.help,
+  form: { kind: 'grid', fields: [['kv', 'Tensão usada', 'num', 'kV', 0.5], ['inst', 'Nº do instrumento', 'text']], rows: ctx => String(ctx.eq.fia || 'M101 (VENT);M102 (VENT);63T;63V;71T').split(';').map((v, i) => ({ k: 'f' + i, l: v.trim() })), cols: [{ k: 'mo', l: 'MΩ', t: 'text' }], ev: (r, c) => fiaEv(r, c) }
+};
+T.buchas_tf = {
+  n: 'Isolamento das buchas (colar quente e C1)', ref: 'Roteiro de ensaios TF 34,5 kV item 4.4 / ITEE 075.001',
+  help: null,
+  form: {
+    kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']], rows: () => ['H1', 'H2', 'H3', 'H0', 'X1', 'X2', 'X3', 'X0'].map(b => ({ k: b, l: b })),
+    cols: [{ k: 'cm', l: 'Colar mVA', t: 'num' }, { k: 'cw', l: 'Colar mW', t: 'num' }, { k: 'antm', l: 'mVA anterior', t: 'prev', of: 'cm', d: 1 },
+    { k: 'c1a', l: 'C1 mVA', t: 'num' }, { k: 'c1w', l: 'C1 mW', t: 'num' }, { k: 'f1', l: 'FP C1 %', t: 'calc', d: 3, f: (r, c) => has(r.c1a) && has(r.c1w) && r.c1a ? r.c1w / r.c1a * 100 * (K.fp('B', c.t) || 1) : null }, { k: 'dm', l: 'Deriv. MΩ', t: 'text' }],
+    ev: (r, c) => { const L = []; let st = 'ok'; if (has(r.cw) && r.cw > c.cfg.colarMax) { st = 'warn'; L.push('colar acima de ' + c.cfg.colarMax + ' mW'); } if (has(r.cm) && has(r.antm) && r.antm && (r.antm - r.cm) / r.antm >= 0.1) { st = 'warn'; L.push('mVA caiu 10% ou mais: verificar nível de óleo'); } if (r.f1 != null && r.f1 >= c.cfg.fpBucha) { st = 'warn'; L.push('FP C1 acima de ' + c.cfg.fpBucha + '%'); } if (r.dm && pnum(r.dm) < c.cfg.dervMin) { st = 'bad'; L.push('derivação abaixo de ' + c.cfg.dervMin + ' MΩ'); } if (!has(r.cw) && !has(r.cm) && r.f1 == null && !r.dm) return null; return [st, L.join('; ')]; }
+  }
+};
+T.outros_tf = {
+  n: 'Outros ensaios de recepção (mais usados em 138 kV)', ref: 'MIT 161913 item 3.1 / MIT 164324 item 6.17',
+  help: null,
+  form: { kind: 'check', sev: 'warn', opts: ['Feito', 'Pendente', 'N/A'], bad: ['Pendente'], items: [['nuc', 'Megger núcleo e culatra − massa'], ['imp', 'Impedância percentual (tensão reduzida)'], ['bal', 'Balanço magnético'], ['sfra', 'Resposta em frequência (SFRA)'], ['sat', 'Curva de saturação dos TCs de proteção'], ['cro1', 'Cromatografia após energização a vazio'], ['cro2', 'Cromatografia 24 h'], ['cro3', 'Cromatografia 30 dias']] }
+};
+
+// ===== TC =====
+const tcEq = ctx => ctx.units.flatMap((u, i) => Array.from({ length: Math.max(1, +ctx.eq.nuc || 2) }, (_, n) => ({ k: 'u' + i + 'n' + (n + 1), l: u + ' · núcleo ' + (n + 1) })));
+T.vis_tc = {
+  n: 'Inspeção visual', ref: 'MIT 164324 item 6.14.1',
+  help: null,
+  form: { kind: 'check', sev: 'warn', units: true, opts: ['Bom', 'Ruim', 'N/A'], bad: ['Ruim'], items: [['oleo', 'Nível do óleo'], ['bor', 'Bornes secundários (régua e links)'], ['porc', 'Porcelana'], ['pin', 'Pintura'], ['ater', 'Aterramento']] }
+};
+T.fp_tc = {
+  n: 'Fator de potência do isolamento', ref: 'MIT 164324 item 6.14.2',
+  onlyIf: eq => !['Seco', 'Epóxi'].includes(eq.iso),
+  help: null,
+  form: { kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text']], rows: ctx => ctx.units.map((u, i) => ({ k: 'u' + i, l: u })), cols: [{ k: 'mva', l: 'mVA', t: 'num' }, { k: 'mw', l: 'mW', t: 'num' }, { k: 'fp20', l: 'FP 20 °C', t: 'calc', d: 2, f: (r, c) => { const k = K.fp('E', c.t); return has(r.mva) && has(r.mw) && r.mva && k ? r.mw / r.mva * 100 * k : null; } }, { k: 'ant', l: 'Anterior', t: 'prev', of: 'fp20', d: 2 }], ev: (r, c) => r.fp20 == null ? (has(r.mw) ? warn('Informe a temperatura') : null) : r.fp20 <= c.cfg.fpTcTp ? ok() : bad('Acima de ' + c.cfg.fpTcTp + '%') }
+};
+T.rt_tc = {
+  n: 'Relação de transformação e polaridade', ref: 'MIT 164324 item 6.14.5',
+  help: null,
+  form: { kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['pol', 'Polaridade', 'sel', '', '', [['', '—'], ['Subtrativa', 'Subtrativa'], ['Aditiva', 'Aditiva']]]], rows: tcEq, cols: [{ k: 'bor', l: 'Bornes', t: 'text' }].concat(tcCols.slice(0, 3)), ev: (r, c) => { if (r.err == null) return null; const lim = has(c.cfg.tcErro) ? c.cfg.tcErro : c.cfg.rtErro; return Math.abs(r.err) <= lim ? ok() : bad('Erro acima de ' + lim + '%'); } }
+};
+T.ohm_tc = {
+  n: 'Resistência elétrica dos enrolamentos', ref: 'MIT 164324 item 6.14.4 / MIT 164321 item 6',
+  help: null,
+  form: { kind: 'grid', fields: [['inst', 'Nº do instrumento', 'text'], ['rcab', 'Resistência dos cabos', 'num', 'Ω']], rows: tcEq, cols: [{ k: 'bor', l: 'Bornes', t: 'text' }].concat(ohmCols, [{ k: 'ant', l: 'Anterior 75 °C', t: 'prev', of: 'r75', d: 4 }]), ev: (r, c) => { if (r.r75 == null) return has(r.rm) ? ['info', ''] : null; if (!has(r.ant)) return ['info', 'Sem ensaio anterior para comparar']; const v = (r.r75 - r.ant) / r.ant * 100; return Math.abs(v) <= c.cfg.ohmVar ? ok() : warn('Variou ' + v.toFixed(2) + '% em relação ao anterior'); } }
+};
+
+// ===== Outros / registro simples =====
+T.exec_out = {
+  n: 'Registro de execução', ref: 'Conforme roteiro do equipamento/atividade',
+  help: null,
+  form: { kind: 'check', sev: 'warn', opts: ['Sim', 'Não', 'N/A'], bad: ['Não'], items: [['exec', 'Serviço executado conforme roteiro'], ['anom', 'Sem anormalidades encontradas'], ['sup', 'Supervisório / centro de operação informado']] }
+};
+T.coleta_oleo = {
+  n: 'Coleta de óleo para análise', ref: 'MIT 161913 item 2.2.2.7',
+  help: null,
+  form: { kind: 'check', opts: ['Feito', 'Pendente', 'N/A'], bad: ['Pendente'], sev: 'warn', items: [['cro', 'Amostra para cromatografia (gases dissolvidos)'], ['fq', 'Amostra para análise físico-química'], ['id', 'Amostras identificadas e enviadas']] }
+};
+
+// ---------- EQUIPAMENTOS ----------
+const F = (k, l, t = 'text', u = '', o) => ({ k, l, t, u, o });
+const EQ = {
+  REG: {
+    n: 'Regulador de tensão (banco)', s: 'REG', ansi: '112', ref: 'MIT 161910', units: 3, uL: i => 'REG ' + (i + 1), cont: true,
+    f: [F('se', 'Subestação'), F('cod', 'Identificação / circuito'), F('local', 'Local')],
+    uf: [F('fab', 'Fabricante'), F('tp', 'Tipo / modelo'), F('kv', 'Tensão', 'num', 'kV'), F('kva', 'Potência', 'num', 'kVA'), F('serie', 'Nº série'), F('copel', 'Nº Copel (112-)'), F('fase', 'Fase')],
+    mt: {
+      O: { n: 'Visual (tipo O)', per: 'No mínimo mensal', t: ['vis_reg'] },
+      R: { n: 'Recepção (tipo R)', per: 'Antes de energizar equipamento novo ou recuperado fora da Copel', t: ['vis_reg', 'oper_reg', 'rig_oleo', 'megger_reg', 'fp_reg', 'colar_reg', 'ohm_deriv_reg', 'ohm_exc_reg', 'rt_reg', 'rt_tptc_reg'] },
+      A: { n: 'Aceitação (tipo A)', per: '60 dias antes do fim da garantia', t: ['vis_reg', 'oper_reg', 'rig_oleo', 'megger_reg', 'fp_reg', 'colar_reg', 'ohm_deriv_reg', 'ohm_exc_reg'] },
+      P: { n: 'Parcial (tipo P)', per: 'Trienal', t: ['vis_reg', 'oper_reg', 'rig_oleo', 'megger_reg', 'fp_reg', 'colar_reg', 'ohm_deriv_reg', 'ohm_exc_reg'] },
+      G: { n: 'Geral (tipo G)', per: '100.000 operações ou 6 anos', t: ['rig_oleo@antes', 'megger_reg@antes', 'fp_reg@antes', 'colar_reg@antes', 'interna_reg', 'rig_oleo@depois', 'megger_reg@depois', 'fp_reg@depois', 'colar_reg@depois', 'ohm_deriv_reg@depois', 'ohm_exc_reg@depois', 'rt_reg@depois', 'oper_reg@depois', 'vis_reg@depois'], opt: ['rt_tptc_reg@depois'] },
+      RES: { n: 'Reserva', per: 'A cada 2 anos', t: ['vis_reg', 'oper_reg', 'rig_oleo', 'megger_reg', 'fp_reg', 'colar_reg'] },
+      E: { n: 'Especial (tipo E)', per: 'Quando necessário — escolha os ensaios', t: [] }
+    }
+  },
+  TP: {
+    n: 'Transformadores de potencial (conjunto)', s: 'TP', ansi: '105P', ref: 'Ficha TTP — sem MIT específico na pasta', units: 3, uL: i => 'TP ' + (i + 1),
+    f: [F('se', 'Subestação'), F('cod', 'Identificação / circuito'), F('fab', 'Fabricante'), F('tp', 'Tipo / modelo'), F('iso', 'Isolamento', 'sel', '', ['Óleo', 'Seco']), F('kv', 'Classe de tensão', 'num', 'kV'), F('nbi', 'NBI', 'num', 'kV'), F('vp', 'Tensão primária', 'num', 'kV'), F('va', 'Potência térmica', 'num', 'VA'), F('exat', 'Exatidão (ex.: 0,6P75)'), F('vs', 'Tensão secundária', 'text', 'V'), F('rel', 'Bornes / relações')],
+    uf: [F('serie', 'Nº série'), F('fase', 'Fase'), F('copel', 'Nº Copel (105P-)')],
+    mt: { R: { n: 'Recepção', per: 'Antes da energização', t: ['vis_tp', 'megger_tp', 'fp_tp', 'rt_tp', 'ohm_tp'] }, P: { n: 'Parcial', per: 'Conforme programação', t: ['vis_tp', 'megger_tp', 'fp_tp', 'rt_tp', 'ohm_tp'] }, G: { n: 'Geral', per: 'Conforme programação', t: ['vis_tp', 'megger_tp', 'fp_tp', 'rt_tp', 'ohm_tp'] }, E: { n: 'Outra / especial', per: 'Escolha os ensaios', t: [] } }
+  },
+  ADR: {
+    n: 'Religador automático', s: 'ADR', ansi: '052R', ref: 'MIT 161905 / 161922', units: 0, cont: true,
+    f: [F('se', 'Subestação'), F('copel', 'Nº Copel (052R-)'), F('serie', 'Nº série'), F('local', 'Local'), F('circ', 'Circuito'), F('fab', 'Marca'), F('tp', 'Tipo / modelo'), F('mod', 'Modelo (define os critérios)', 'sel', '', Object.keys(ADRM)), F('grp', 'Grupo MIT 161905', 'sel', '', ['R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R07', 'R08']), F('kv', 'Tensão', 'num', 'kV'), F('inom', 'Corrente nominal', 'num', 'A'), F('icc', 'Corrente máx. interrupção', 'num', 'kA'), F('nbi', 'NBI', 'text', 'kV'), F('contMax', 'Resist. de contato máx. (fabricante)', 'num', 'µΩ')],
+    mt: {
+      R: { n: 'Recepção (tipo R)', per: 'Antes de energizar equipamento novo', t: ['vis_adr', 'oper_adr', 'megger_adr', 'contato_adr'], opt: ['rig_oleo'] },
+      A: { n: 'Aceitação (tipo A)', per: '60 dias antes do fim da garantia (= tipo P)', t: ['vis_adr', 'oper_adr', 'megger_adr', 'contato_adr'] },
+      P: { n: 'Parcial eletromecânica (tipo P)', per: 'Por tempo (R08: 48 meses — tabela 2)', t: ['vis_adr', 'oper_adr', 'megger_adr', 'contato_adr'] },
+      G: { n: 'Geral (G no sistema)', per: 'Conforme programação (RA_GVR/NOVA)', t: ['vis_adr', 'oper_adr', 'megger_adr', 'contato_adr'] },
+      L: { n: 'Geral elétrica (tipo L)', per: 'Pelo fator R (R08: R ou 72 meses)', t: ['vis_adr', 'oper_adr', 'megger_adr', 'contato_adr'] },
+      M: { n: 'Geral mecânica (tipo M)', per: 'Por nº de operações (R08: 2000)', t: ['vis_adr', 'oper_adr', 'megger_adr', 'contato_adr'] },
+      E: { n: 'Especial (tipo E)', per: 'Quando necessário', t: [] }
+    }
+  },
+  RTA: {
+    n: 'Reator trifásico de aterramento', s: 'RTA', ansi: '103', ref: 'MIT 161903', units: 0,
+    f: [F('se', 'Subestação'), F('copel', 'Nº Copel (103-)'), F('serie', 'Nº série'), F('local', 'Local'), F('circ', 'Circuito'), F('fab', 'Fabricante'), F('tp', 'Tipo / modelo'), F('kva', 'Potência', 'num', 'kVA'), F('kv', 'Tensão nominal', 'num', 'kV'), F('imax', 'I máx. de neutro', 'num', 'A'), F('tmax', 'Durante', 'num', 's'), F('z0', 'Z0 de placa', 'num', 'Ω/fase'), F('norma', 'Norma de fabricação')],
+    mt: {
+      O: { n: 'Tipo O (visual)', per: 'Semanal; no máximo mensal', t: ['vis_rta'] },
+      R: { n: 'Recepção', per: 'Antes da 1ª energização (novo, recuperado ou remanejado)', t: ['vis_rta', 'func_rta', 'fp_rta', 'megger_rta', 'ohm_rta', 'z0_rta', 'rig_oleo', 'fp_oleo', 'megger_fiacao_rta', 'tc_rta', 'megger_tc', 'sat_tc'] },
+      G: { n: 'Geral', per: 'A cada 6 anos ou no desligamento do TF', t: ['vis_rta', 'func_rta', 'megger_rta'] },
+      E: { n: 'Especial', per: 'Definida com a engenharia', t: [] }
+    }
+  },
+  TFV: {
+    n: 'Transformador de potência 34,5 kV', s: 'TFV', ansi: '102', ref: 'MIT 161913 / roteiro de ensaios TF 34,5 kV', units: 0,
+    f: [F('se', 'Subestação'), F('copel', 'Nº Copel (102-)'), F('serie', 'Nº série'), F('circ', 'Circuito (ex.: TF-1)'), F('fab', 'Fabricante'), F('mva', 'Potência', 'num', 'MVA'), F('ders', 'Tensões das derivações AT (V, separadas por ;)'), F('vsec', 'Tensão BT', 'num', 'V'), F('k', 'Ligação p/ relação por fase', 'sel', '', [['Yd', 'AT Y / BT Δ (÷√3)'], ['Dy', 'AT Δ / BT Y (×√3)'], ['1', 'Mesma ligação (×1)']]), F('grp', 'Grupo de ligação'), F('cdc', 'Comutador', 'sel', '', ['Em vazio', 'Em carga (CDC)']), F('tcs', 'TCs de bucha (relações separadas por ;)'), F('fia', 'Circuitos da fiação (separados por ;)')],
+    mt: {
+      O: { n: 'Tipo O (visual)', per: 'Quadrimestral em SE 34,5 kV (MIT 164326)', t: ['vis_tf'] },
+      R: { n: 'Recepção', per: 'Antes da 1ª energização (novo, recuperado ou remanejado)', t: ['vis_tf', 'acess_tf', 'megger_tf', 'fp_tf', 'rt_tf', 'ohm_tf', 'buchas_tf', 'iexc_tf', 'tc_tf', 'megger_tc', 'fiacao_tf', 'rig_oleo'], opt: ['sat_tc', 'fp_oleo', 'outros_tf'] },
+      A: { n: 'Aceitação', per: '60 dias antes do fim da garantia', t: ['vis_tf', 'fp_tf', 'megger_tf', 'ohm_tf', 'buchas_tf', 'acess_tf'] },
+      EP: { n: 'Ensaios elétricos (preventiva)', per: 'Conforme programação da regional', t: ['vis_tf', 'megger_tf', 'fp_tf', 'rt_tf', 'ohm_tf', 'buchas_tf'] },
+      AO: { n: 'Análise de óleo (AO no sistema)', per: 'Normalmente a cada 24 meses', t: ['vis_tf', 'coleta_oleo'] },
+      C: { n: 'Tipo C (junto com o CDC)', per: 'Na manutenção do comutador em carga', t: ['vis_tf', 'buchas_tf', 'acess_tf'] },
+      E: { n: 'Especial', per: 'Definida com a engenharia', t: [] }
+    }
+  },
+  TC: {
+    n: 'Transformadores de corrente (conjunto)', s: 'TC', ansi: '—', ref: 'MIT 164324 item 6.14 (planilha TTC)', units: 3, uL: i => 'TC ' + (i + 1),
+    f: [F('se', 'Subestação'), F('cod', 'Identificação / circuito'), F('fab', 'Fabricante'), F('tp', 'Tipo / modelo'), F('iso', 'Isolamento', 'sel', '', ['Óleo', 'Seco', 'Epóxi']), F('kv', 'Classe de tensão', 'num', 'kV'), F('nbi', 'NBI', 'num', 'kV'), F('rel', 'Relações (ex.: 600-5 / 300-5)'), F('nuc', 'Nº de núcleos (secundários)', 'num', '', null), F('exat', 'Exatidão (ex.: 10B200 / 0,3C25)'), F('ft', 'Fator térmico')],
+    uf: [F('serie', 'Nº série'), F('fase', 'Fase'), F('copel', 'Nº Copel')],
+    mt: { R: { n: 'Recepção', per: 'Antes da energização', t: ['vis_tc', 'fp_tc', 'megger_tc', 'ohm_tc', 'rt_tc'], opt: ['sat_tc'] }, P: { n: 'Preventiva', per: 'Conforme programação', t: ['vis_tc', 'fp_tc', 'megger_tc', 'ohm_tc', 'rt_tc'] }, E: { n: 'Outra / especial', per: 'Escolha os ensaios', t: [] } }
+  },
+  TSA: {
+    n: 'Transformador de serviço auxiliar', s: 'TSA', ansi: '—', ref: 'MIT 161914', units: 0,
+    f: [F('se', 'Subestação'), F('copel', 'Nº Copel'), F('serie', 'Nº série'), F('fab', 'Fabricante'), F('kva', 'Potência', 'num', 'kVA'), F('ders', 'Tensões das derivações AT (V, separadas por ;)'), F('vsec', 'Tensão BT', 'num', 'V'), F('k', 'Ligação p/ relação por fase', 'sel', '', [['Dy', 'AT Δ / BT Y (×√3)'], ['Yd', 'AT Y / BT Δ (÷√3)'], ['1', 'Mesma ligação (×1)']]), F('h0', 'Neutro da AT', 'sel', '', ['Com bucha H0', 'Aterrado internamente (sem H0)'])],
+    mt: {
+      O: { n: 'Tipo O (visual)', per: 'Diária; no máximo semanal', t: ['vis_tf'] },
+      R: { n: 'Recepção', per: 'Antes da 1ª energização (novo, recuperado ou remanejado)', t: ['vis_tf', 'fp_tf', 'megger_tf', 'ohm_tf', 'rt_tf', 'buchas_tf'], opt: ['rig_oleo', 'fp_oleo'] },
+      E: { n: 'Especial', per: 'Quando necessário', t: [] }
+    }
+  },
+  OUT: {
+    n: 'Outro equipamento / atividade', s: 'OUT', ansi: '—', ref: 'Registro de execução', units: 0,
+    f: [F('se', 'Subestação'), F('cod', 'Posição / circuito'), F('copel', 'Nº Copel'), F('fam', 'Família'), F('grp', 'Grupo de manutenção'), F('tp', 'Tipo / modelo')],
+    mt: { G: { n: 'Preventiva (registro)', per: 'Conforme programação', t: ['exec_out'] }, E: { n: 'Especial', per: 'Quando necessário', t: [] } }
+  }
+};
+
+// ---------- Pacote de conteúdo técnico (ajuda + critérios) ----------
+function packExport() { return { app: 'preventivas-se-conteudo', v: 1, help: Object.fromEntries(Object.entries(T).map(([k, t]) => [k, t.help])), crit: CRIT.map(c => [c[0], c[2], c[4]]), adrm: ADRM }; }
+function packApply(p) { if (!p || p.app !== 'preventivas-se-conteudo') return false; for (const [k, h] of Object.entries(p.help || {})) if (T[k] && h) T[k].help = h; for (const [k, v, src] of p.crit || []) { const c = CRIT.find(x => x[0] === k); if (c) { c[2] = v; c[4] = src; } } for (const [k, v] of Object.entries(p.adrm || {})) ADRM[k] = v; if (p.tpl && typeof TPL !== 'undefined') Object.assign(TPL, p.tpl); return true; }
+function packStrip() { for (const t of Object.values(T)) t.help = null; for (const c of CRIT) { c[2] = null; c[4] = 'Importe o conteúdo técnico (aba Dados)'; } for (const k in ADRM) ADRM[k] = {}; }
+
+const TPL_EMBED = {};
+if (PUBLIC) packStrip();
+// ===== App =====
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const dBR = s => s ? s.split('-').reverse().join('/') : '';
+const num = s => { s = String(s).trim().replace(/\s/g, ''); if (s === '') return ''; if (/,/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isNaN(n) ? '' : n; };
+const fmt = (v, d) => v == null || v === '' || (typeof v === 'number' && !isFinite(v)) ? '' : typeof v === 'number' ? (d == null ? String(+v.toFixed(6)) : v.toFixed(d)).replace('.', ',') : String(v);
+const base = k => k.split('@')[0];
+const phase = k => k.split('@')[1] || '';
+const tName = k => T[base(k)].n + (phase(k) ? ' — ' + (phase(k) === 'antes' ? 'antes da abertura' : 'após manutenção') : '');
+const ST = { pend: ['Pendente', 'pend'], part: ['Em andamento', 'part'], ok: ['Aprovado', 'ok'], done: ['Registrado', 'done'], warn: ['Atenção', 'warn'], bad: ['Reprovado', 'bad'], na: ['Não realizado', 'na'] };
+
+// ---------- armazenamento ----------
+const DB = {
+  db: null, ok: false,
+  async open() {
+    try {
+      this.db = await new Promise((res, rej) => { const r = indexedDB.open('preventivas-se', 1); r.onupgradeneeded = () => { const d = r.result; ['equip', 'manut', 'cfg'].forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' }); }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      this.ok = true;
+    } catch (e) { this.ok = false; }
+  },
+  all(s) { if (!this.ok) return Promise.resolve([]); return new Promise(res => { try { const q = this.db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); } catch (e) { res([]); } }); },
+  put(s, o) { if (!this.ok) return; try { this.db.transaction(s, 'readwrite').objectStore(s).put(JSON.parse(JSON.stringify(o))); } catch (e) { toast('Falha ao salvar: ' + e.message); } },
+  del(s, id) { if (!this.ok) return; try { this.db.transaction(s, 'readwrite').objectStore(s).delete(id); } catch (e) { } }
+};
+const S = { equip: [], manut: [], cfg: { id: 'cfg', crit: {}, exec: [] }, plan: { id: 'plan', items: [] }, packOk: !PUBLIC, stack: [], cur: null, ui: 0, dl: null };
+const C = new Proxy({}, { get: (_, k) => { const v = S.cfg.crit[k]; if (v !== undefined && v !== '') return v; const d = CRIT.find(c => c[0] === k); return d ? d[2] : null; } });
+const eqById = id => S.equip.find(e => e.id === id);
+const mById = id => S.manut.find(m => m.id === id);
+let saveT = {};
+function save(store, o, now) { o.upd = Date.now(); clearTimeout(saveT[o.id]); if (now) DB.put(store, o); else saveT[o.id] = setTimeout(() => DB.put(store, o), 350); }
+
+// ---------- utilidades de cálculo ----------
+const unitLabels = eq => { const d = EQ[eq.tipo]; return d.units ? Array.from({ length: d.units }, (_, i) => d.uL(i) + ((eq.units && eq.units[i] && eq.units[i].fase) ? ' (' + eq.units[i].fase + ')' : '')) : []; };
+const corrT = (m, f) => { const ta = has(f.ta) ? f.ta : m.ta, to = has(f.to) ? f.to : m.to; const v = [ta, to].filter(has); return v.length ? Math.max(...v) : null; };
+function prevFor(m, key) {
+  const list = S.manut.filter(x => x.eq === m.eq && x.id !== m.id && (x.date < m.date || (x.date === m.date && x.created < m.created)) && x.tests).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created));
+  for (const pm of list) { const k = pm.tests[key] ? key : Object.keys(pm.tests).find(k2 => base(k2) === base(key)); if (k && !pm.tests[k].na && pm.tests[k].u) return { m: pm, td: pm.tests[k] }; }
+  return null;
+}
+function calcGrid(key, m, ui, withPrev = true) {
+  const def = T[base(key)], eq = eqById(m.eq), td = (m.tests[key] = m.tests[key] || { f: {}, u: [] });
+  const f = Object.assign({}, ...def.form.fields.map(x => x[4] != null ? { [x[0]]: x[4] } : {}), td.f);
+  const ctx = { eq, m, cfg: C, f, t: corrT(m, f), units: unitLabels(eq), ui, all: [] };
+  const rows = def.form.rows(ctx), data = (td.u[ui] || {});
+  const prev = withPrev && def.form.cols.some(c => c.t === 'prev') ? prevFor(m, key) : null;
+  const prevRows = prev ? Object.fromEntries(calcGrid.call(null, prev.m.tests[key] ? key : Object.keys(prev.m.tests).find(k => base(k) === base(key)), prev.m, ui, false).out.map(o => [o.row.k, o.r])) : null;
+  const out = rows.map(row => { const r = Object.assign({}, data[row.k] || {}); if (row.def != null && (r.pl == null || r.pl === '')) r.pl = row.def; if (row.def_cx != null && !r.cx) r.cx = row.def_cx; return { row, r }; });
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.all = out.map(o => o.r);
+    for (const o of out) for (const c of def.form.cols) {
+      if (c.t === 'calc') { const v = c.f(o.r, ctx, o.row); o.r[c.k] = v == null || (typeof v === 'number' && !isFinite(v)) ? null : v; }
+      if (c.t === 'prev') o.r[c.k] = prevRows && prevRows[o.row.k] ? prevRows[o.row.k][c.of] : null;
+      if (c.t === 'fix') o.r[c.k] = typeof c.v === 'function' ? c.v(o.row) : c.v;
+    }
+  }
+  const inputs = def.form.cols.filter(c => ['num', 'text', 'sel'].includes(c.t)).map(c => c.k);
+  for (const o of out) { o.has = inputs.some(k => (data[o.row.k] || {})[k] !== undefined && (data[o.row.k] || {})[k] !== ''); o.ev = o.has ? def.form.ev(o.r, ctx, o.row) : null; if (!S.packOk && o.ev && o.ev[0] !== 'info') o.ev = ['info', '']; }
+  return { def, ctx, out, prev };
+}
+const RANK = { bad: 4, warn: 3, ok: 2, info: 1 };
+function testStatus(m, key) {
+  const td = m.tests[key]; if (!td) return 'pend'; if (td.na) return 'na';
+  const def = T[base(key)], eq = eqById(m.eq); if (!eq) return 'pend';
+  const nu = def.form.units ? Math.max(1, EQ[eq.tipo].units) : 1;
+  if (def.form.kind === 'check') {
+    let filled = 0, total = 0, isBad = false;
+    for (let u = 0; u < nu; u++) for (const [k] of def.form.items) { total++; const v = (td.u[u] || {})[k]; if (v) { filled++; if (def.form.bad.includes(v)) isBad = true; } }
+    if (isBad) return def.form.sev || 'bad'; return filled === 0 ? 'pend' : filled === total ? 'ok' : 'part';
+  }
+  let worst = 0, any = false;
+  for (let u = 0; u < nu; u++) { const g = calcGrid(key, m, u, true); for (const o of g.out) { if (o.has) any = true; if (o.ev) worst = Math.max(worst, RANK[o.ev[0]] || 0); } }
+  if (!any) return 'pend'; return worst === 4 ? 'bad' : worst === 3 ? 'warn' : worst === 2 ? 'ok' : 'done';
+}
+const chip = s => `<span class="chip ${ST[s][1]}">${ST[s][0]}</span>`;
+const eqName = eq => !eq ? '(equipamento excluído)' : eq.tipo === 'OUT' ? `${eq.copel || eq.fam || 'Outro'}${eq.cod ? ' ' + eq.cod : ''}` : eq.tipo === 'REG' && !eq.cod && eq.units && eq.units[0] && eq.units[0].copel ? `REG ${eq.units[0].copel}` : `${EQ[eq.tipo].s} ${eq.cod || eq.copel || eq.circ || ''}`.trim();
+
+// ---------- navegação ----------
+function go(view, p = {}, push = true) { if (push && S.view) S.stack.push([S.view, S.p]); S.view = view; S.p = p; render(); window.scrollTo(0, 0); }
+function back() { const b = S.stack.pop(); if (b) { S.view = b[0]; S.p = b[1]; render(); } else go('home', {}, false); }
+function tab(v) { S.stack = []; go(v, {}, false); }
+function render() {
+  const v = V[S.view] || V.home; const [title, html] = v(S.p);
+  $('#ttl').textContent = title; $('#app').innerHTML = html; $('#back').hidden = !S.stack.length;
+  const root = (S.stack[0] || [S.view])[0]; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === S.view || (S.stack.length && b.dataset.t === root) || (!S.stack.length && b.dataset.t === 'equips' && S.view === 'equip') || (b.dataset.t === 'dados' && S.view === 'crit')));
+}
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
+function sheet(html) { const s = $('#sheet'); s.innerHTML = `<div class="sh-in"><button class="x" data-a="closeSheet" aria-label="Fechar">×</button>${html}</div>`; s.hidden = false; }
+function ask(msg, okLabel, fn) { sheet(`<p class="ask">${esc(msg)}</p><div class="row"><button class="btn ghost" data-a="closeSheet">Cancelar</button><button class="btn danger" id="askok">${esc(okLabel)}</button></div>`); $('#askok').onclick = () => { $('#sheet').hidden = true; fn(); }; }
+
+// ---------- views ----------
+const V = {};
+V.home = () => {
+  const ms = S.manut.slice().sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created));
+  const q = (S.q || '').toLowerCase();
+  const list = ms.filter(m => { const e = eqById(m.eq); return !q || (eqName(e) + ' ' + (e && e.se) + ' ' + m.os).toLowerCase().includes(q); });
+  const card = m => {
+    const e = eqById(m.eq), sts = m.keys.map(k => testStatus(m, k));
+    const n = s => sts.filter(x => x === s).length, done = sts.filter(x => !['pend', 'part'].includes(x)).length;
+    return `<button class="card mcard" data-a="openM" data-id="${m.id}">
+      <span class="mc-top"><b>${esc(eqName(e))}</b><span class="tipo">${esc(e && EQ[e.tipo].mt[m.tipo] ? EQ[e.tipo].mt[m.tipo].n : m.tipo)}</span></span>
+      <span class="mc-sub">${esc(e ? 'SE ' + (e.se || '—') : '')} · ${dBR(m.date)}${m.os ? ' · OS ' + esc(m.os) : ''}</span>
+      <span class="bar2"><i style="width:${sts.length ? done / sts.length * 100 : 0}%"></i></span>
+      <span class="mc-foot">${done}/${sts.length} ensaios${n('bad') ? ` · <em class="t-bad">${n('bad')} reprovado(s)</em>` : ''}${n('warn') ? ` · <em class="t-warn">${n('warn')} atenção</em>` : ''}${m.par ? ' · ' + esc(m.par) : ''}</span></button>`;
+  };
+  return ['Manutenções', `
+    ${!DB.ok ? '<p class="alert">Este navegador não permitiu guardar dados. O que for digitado se perde ao fechar. Use o app instalado (veja a aba Dados).</p>' : ''}
+    ${bkpDue() ? `<div class="alert bk"><span>${S.cfg.lastBkp ? 'Último backup há ' + Math.floor((Date.now() - S.cfg.lastBkp) / 864e5) + ' dia(s).' : 'Você ainda não fez backup.'} Os dados ficam só neste celular.</span><button class="btn sm" data-a="bkp">Fazer backup</button></div>` : ''}
+    ${!S.packOk ? '<p class="alert">Ajuda e critérios ainda não carregados: importe o arquivo de conteúdo técnico na aba Dados. Até lá, o app só registra os valores.</p>' : ''}
+    <button class="btn big" data-a="novo">+ Nova manutenção</button>
+    ${ms.length > 4 ? `<input class="search" placeholder="Buscar por equipamento, SE ou OS" value="${esc(S.q || '')}" data-a="q">` : ''}
+    <div class="list">${list.map(card).join('') || `<div class="empty"><b>Nenhuma manutenção registrada.</b><br>Toque em <b>Nova manutenção</b>, escolha o equipamento e o tipo, e o app monta a lista de ensaios conforme o MIT.</div>`}</div>`];
+};
+
+V.equips = () => {
+  const by = {}; S.equip.forEach(e => (by[e.se || 'Sem subestação'] = by[e.se || 'Sem subestação'] || []).push(e));
+  const ses = Object.keys(by).sort((a, b) => a.localeCompare(b));
+  return ['Equipamentos', `
+    <div class="grid2">${Object.entries(EQ).map(([k, d]) => `<button class="card add" data-a="newEq" data-t="${k}"><b>+ ${esc(d.s)}</b><span>${esc(d.n)}</span></button>`).join('')}</div>
+    ${ses.map(se => `<h3 class="sec">SE ${esc(se)}</h3><div class="list">${by[se].sort((a, b) => eqName(a).localeCompare(eqName(b))).map(e => `<button class="card eqc" data-a="openEq" data-id="${e.id}">${e.fotos && e.fotos[0] ? `<img src="${e.fotos[0].d}" alt="">` : `<span class="ph">${esc(EQ[e.tipo].s)}</span>`}<span><b>${esc(eqName(e))}</b><small>${esc(EQ[e.tipo].n)} · ${S.manut.filter(m => m.eq === e.id).length} manutenção(ões)</small></span></button>`).join('')}</div>`).join('') || '<div class="empty">Nenhum equipamento cadastrado. Escolha o tipo acima.</div>'}`];
+};
+
+const fieldHtml = (fd, val, o, path) => {
+  const id = 'f_' + path.replace(/\W/g, '_');
+  const inp = fd.t === 'sel' ? `<select id="${id}" data-o="${o}" data-b="${path}" data-t="text">${['', ...fd.o].map(x => { const [v, l] = Array.isArray(x) ? x : [x, x || '—']; return `<option value="${esc(v)}"${String(val ?? '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`
+    : fd.t === 'area' ? `<textarea id="${id}" data-o="${o}" data-b="${path}" data-t="text" rows="4">${esc(val ?? '')}</textarea>`
+      : `<input id="${id}" ${fd.t === 'num' ? 'inputmode="decimal"' : ''} ${fd.t === 'date' ? 'type="date"' : ''} data-o="${o}" data-b="${path}" data-t="${fd.t === 'num' ? 'num' : 'text'}" value="${esc(fmt(val))}" enterkeyhint="next" ${fd.ph ? `placeholder="${esc(fd.ph)}"` : ''}>`;
+  return `<label class="fld" for="${id}"><span>${esc(fd.l)}${fd.u ? ` <small>${esc(fd.u)}</small>` : ''}</span>${inp}</label>`;
+};
+const photosHtml = (list, o) => `<div class="photos">${(list || []).map((p, i) => `<figure><img src="${p.d}" alt="" data-a="viewPh" data-o="${o}" data-i="${i}"><input placeholder="Legenda" value="${esc(p.cap || '')}" data-o="${o}" data-b="fotos.${i}.cap" data-t="text"><button class="mini" data-a="delPh" data-o="${o}" data-i="${i}">Excluir</button></figure>`).join('')}
+  <label class="addph">+ Foto<input type="file" accept="image/*" capture="environment" multiple data-a="addPh" data-o="${o}" hidden></label></div>`;
+
+V.equip = p => {
+  const e = eqById(p.id); if (!e) return ['Equipamento', '<p>Não encontrado.</p>']; S.curE = e;
+  const d = EQ[e.tipo]; const ms = S.manut.filter(m => m.eq === e.id).sort((a, b) => b.date.localeCompare(a.date));
+  const ses = [...new Set(S.equip.map(x => x.se).filter(Boolean))];
+  return [d.s + ' · cadastro', `
+    <p class="lead">${esc(d.n)} <small>· ANSI ${esc(d.ansi)} · ${esc(d.ref)}</small></p>
+    <datalist id="ses">${ses.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+    <section class="box"><h3>Dados de placa</h3><div class="flds">${d.f.map(fd => fieldHtml(fd, e[fd.k], 'e', fd.k)).join('').replace('data-b="se"', 'data-b="se" list="ses"')}</div></section>
+    ${d.units ? Array.from({ length: d.units }, (_, i) => `<section class="box"><h3>${esc(d.uL(i))}</h3><div class="flds">${d.uf.map(fd => fieldHtml(fd, (e.units[i] || {})[fd.k], 'e', 'units.' + i + '.' + fd.k)).join('')}</div></section>`).join('') : ''}
+    <section class="box"><h3>Fotos de identificação</h3><p class="hint">Placa de dados, vista geral, nº Copel.</p>${photosHtml(e.fotos, 'e')}</section>
+    <section class="box"><h3>Histórico</h3>${ms.map(m => `<button class="lrow" data-a="openM" data-id="${m.id}"><span>${dBR(m.date)} · ${esc(d.mt[m.tipo] ? d.mt[m.tipo].n : m.tipo)}</span><span>${esc(m.par || '')}</span></button>`).join('') || '<p class="hint">Sem manutenções.</p>'}
+    <button class="btn" data-a="novoEq" data-id="${e.id}">+ Nova manutenção deste equipamento</button></section>
+    <button class="btn danger ghost" data-a="delEq" data-id="${e.id}">Excluir equipamento</button>`];
+};
+
+V.novo = p => {
+  if (!p.eq) {
+    const list = S.equip.slice().sort((a, b) => ((a.se || '') + eqName(a)).localeCompare((b.se || '') + eqName(b)));
+    return ['Nova manutenção', `<p class="step">1 · Escolha o equipamento</p>
+      <div class="list">${list.map(e => `<button class="card eqc" data-a="pickEq" data-id="${e.id}">${e.fotos && e.fotos[0] ? `<img src="${e.fotos[0].d}" alt="">` : `<span class="ph">${esc(EQ[e.tipo].s)}</span>`}<span><b>${esc(eqName(e))}</b><small>SE ${esc(e.se || '—')} · ${esc(EQ[e.tipo].n)}</small></span></button>`).join('') || '<div class="empty">Nenhum equipamento ainda. Cadastre um abaixo.</div>'}</div>
+      <p class="step">ou cadastre um novo</p><div class="grid2">${Object.entries(EQ).map(([k, d]) => `<button class="card add" data-a="newEq" data-t="${k}" data-then="novo"><b>+ ${esc(d.s)}</b><span>${esc(d.n)}</span></button>`).join('')}</div>`];
+  }
+  const e = eqById(p.eq), d = EQ[e.tipo];
+  return ['Nova manutenção', `<p class="step">2 · Tipo de manutenção — ${esc(eqName(e))}</p><p class="hint">Conforme ${esc(d.ref)}. O app monta a lista de ensaios do tipo escolhido.</p>
+    <div class="list">${Object.entries(d.mt).map(([k, mt]) => { const ts = mt.t.filter(x => !T[base(x)].onlyIf || T[base(x)].onlyIf(e)); return `<button class="card mt" data-a="mkM" data-t="${k}"><b>${esc(mt.n)}</b><small>Periodicidade: ${esc(mt.per)}</small><span>${ts.length ? ts.map(x => esc(tName(x))).join(' · ') : 'Você escolhe os ensaios.'}</span></button>`; }).join('')}</div>`];
+};
+
+V.manut = p => {
+  const m = mById(p.id); if (!m) return ['Manutenção', '<p>Não encontrada.</p>']; S.cur = m;
+  const e = eqById(m.eq); if (!e) return ['Manutenção', '<p class="alert">O equipamento desta manutenção foi excluído.</p><button class="btn danger ghost" data-a="delM">Excluir manutenção</button>']; const d = EQ[e.tipo];
+  const allT = [...new Set(Object.values(d.mt).flatMap(mt => mt.t.concat(mt.opt || []).map(base)))];
+  const extras = [...new Set(allT.filter(k => !m.keys.includes(k) && !m.keys.some(x => base(x) === k)).concat((d.mt[m.tipo].opt || []).filter(x => !m.keys.includes(x))))].filter(k => !T[base(k)].onlyIf || T[base(k)].onlyIf(e));
+  const ex = S.cfg.exec || [];
+  return [d.s + ' · ' + (d.mt[m.tipo] ? d.mt[m.tipo].n.replace(/ \(.*/, '') : m.tipo), `
+    <button class="eqhead" data-a="openEq" data-id="${e.id}"><b>${esc(eqName(e))}</b><span>SE ${esc(e.se || '—')} · ${esc(d.mt[m.tipo] ? d.mt[m.tipo].n : m.tipo)} · ${esc(d.ref)}</span></button>
+    <section class="box"><h3>Dados gerais</h3><div class="flds">
+      ${fieldHtml(F('date', 'Data', 'date'), m.date, 'm', 'date')}${fieldHtml(F('os', 'OS'), m.os, 'm', 'os')}
+      ${fieldHtml(F('ta', 'Temperatura ambiente', 'num', '°C'), m.ta, 'm', 'ta')}${fieldHtml(F('to', 'Temperatura do óleo (topo)', 'num', '°C'), m.to, 'm', 'to')}
+      ${fieldHtml(F('ura', 'Umidade relativa do ar', 'num', '%'), m.ura, 'm', 'ura')}${fieldHtml(F('desl', 'Desligado há', 'num', 'h'), m.desl, 'm', 'desl')}
+      ${d.cont ? fieldHtml(F('ci', 'Contador de operações inicial', 'num'), m.ci, 'm', 'ci') + fieldHtml(F('cf', 'Contador final', 'num'), m.cf, 'm', 'cf') : ''}
+    </div>${has(m.ura) && m.ura > 70 ? '<p class="alert">URA acima de 70%: não fazer ensaios de isolamento.</p>' : ''}<p class="hint">As correções de temperatura usam o maior valor entre ambiente e óleo, como nas fichas.</p></section>
+    <section class="box"><h3>Ensaios <small>(${m.keys.length})</small></h3><div class="tlist">${m.keys.map((k, i) => `<div class="trow"><button class="tbtn" data-a="openT" data-k="${k}"><span class="n">${i + 1}</span><span class="tn">${esc(tName(k))}<small>${esc(T[base(k)].ref)}</small></span>${chip(testStatus(m, k))}</button><button class="help" data-a="help" data-k="${base(k)}" aria-label="Como fazer">?</button></div>`).join('') || '<p class="hint">Nenhum ensaio. Adicione abaixo.</p>'}</div>
+    ${extras.length ? `<details class="more"><summary>+ Adicionar ensaio fora do roteiro</summary>${extras.map(k => `<button class="lrow" data-a="addT" data-k="${k}"><span>${esc(tName(k))}</span><span>+</span></button>`).join('')}</details>` : ''}</section>
+    <section class="box"><h3>Fotos da manutenção</h3><p class="hint">Anomalias, antes/depois, instrumentos.</p>${photosHtml(m.fotos, 'm')}</section>
+    <section class="box"><h3>Observações</h3>${fieldHtml(F('obs', 'Observações', 'area'), m.obs, 'm', 'obs')}</section>
+    <section class="box"><h3>Parecer</h3><div class="seg">${['Liberado', 'Liberado com restrições', 'Não liberado'].map(v => `<button class="${m.par === v ? 'on' : ''}" data-a="par" data-v="${v}">${v}</button>`).join('')}</div>
+      <h3 style="margin-top:16px">Executantes</h3>${(m.exec || []).map((x, i) => `<div class="exrow">${fieldHtml(F('n', 'Nome'), x.n, 'm', 'exec.' + i + '.n')}${fieldHtml(F('r', 'Registro'), x.r, 'm', 'exec.' + i + '.r')}<button class="mini" data-a="delEx" data-i="${i}">×</button></div>`).join('')}
+      <button class="btn ghost" data-a="addEx">+ Executante</button>${ex.length && !(m.exec || []).length ? `<button class="btn ghost" data-a="lastEx">Usar equipe da última vez (${ex.map(x => esc(x.n.split(' ')[0])).join(', ')})</button>` : ''}</section>
+    <div class="actions"><button class="btn" data-a="pdf">Gerar PDF</button><button class="btn" data-a="ods">Exportar .ods</button>${FICHAS[e.tipo] ? `<button class="btn${TPL[e.tipo] ? '' : ' ghost'}" data-a="ficha">Ficha oficial ${esc(e.tipo)} (.ods)</button>` : ''}</div>
+    <button class="btn danger ghost" data-a="delM">Excluir manutenção</button>`];
+};
+
+V.test = p => {
+  const m = mById(p.id), k = p.k, def = T[base(k)], e = eqById(m.eq); S.cur = m; S.key = k;
+  const td = (m.tests[k] = m.tests[k] || { f: {}, u: [] });
+  const labels = unitLabels(e); const ui = def.form.units && labels.length ? Math.min(S.ui, labels.length - 1) : 0;
+  let body = '';
+  if (def.form.kind === 'check') {
+    const cols = def.form.units && labels.length ? labels : ['Resultado'];
+    body = `<div class="scroll"><table class="chk"><thead><tr><th>Item</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${def.form.items.map(([ik, il]) => `<tr><td>${esc(il)}</td>${cols.map((_, u) => { const v = (td.u[u] || {})[ik] || ''; return `<td><select class="${def.form.bad.includes(v) ? 'isbad' : v ? 'isok' : ''}" data-o="t" data-b="u.${u}.${ik}" data-t="text" aria-label="${esc(il)}"><option value=""></option>${def.form.opts.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="hint">Dica: em “Todos OK” o app preenche os itens vazios com “${esc(def.form.opts[0])}”.</p><button class="btn ghost" data-a="allOk">Todos ${esc(def.form.opts[0])}</button>`;
+  } else {
+    const g = calcGrid(k, m, ui);
+    const tabs = def.form.units && labels.length ? `<div class="utabs">${labels.map((l, i) => `<button class="${i === ui ? 'on' : ''}" data-a="ui" data-i="${i}">${esc(l)}</button>`).join('')}</div>` : '';
+    const tf = def.form.fields.map(x => ({ k: x[0], l: x[1], t: x[2], u: x[3], o: x[5] }));
+    const showT = def.form.cols.some(c => c.t === 'calc' && /75|20/.test(c.l)) || def.form.cols.some(c => /fp20|r75/.test(c.k));
+    if (showT) tf.push(F('ta', 'Temp. ambiente (se diferente da geral)', 'num', '°C'), F('to', 'Temp. do óleo (se diferente)', 'num', '°C'));
+    body = `<div class="flds">${tf.map(fd => fieldHtml(Object.assign(fd, { ph: fd.k === 'ta' ? (has(m.ta) ? fmt(m.ta) : '') : fd.k === 'to' ? (has(m.to) ? fmt(m.to) : '') : (def.form.fields.find(x => x[0] === fd.k) || [])[4] != null ? fmt(def.form.fields.find(x => x[0] === fd.k)[4]) : '' }), td.f[fd.k], 't', 'f.' + fd.k)).join('')}</div>
+      ${showT ? `<p class="hint" id="tinfo">${tInfo(g)}</p>` : ''}
+      ${g.prev ? `<p class="hint">Comparando com o ensaio de ${dBR(g.prev.m.date)}.</p>` : ''}
+      ${tabs}<div class="scroll"><table class="grid"><thead><tr><th></th>${def.form.cols.map(c => `<th class="${c.t}">${esc(c.l)}</th>`).join('')}<th></th></tr></thead><tbody>${g.out.map(o => `<tr id="r_${o.row.k}" class="${o.ev ? 'st-' + o.ev[0] : ''}"><th>${esc(o.row.l)}</th>${def.form.cols.map(c => cellHtml(c, o, ui)).join('')}<td class="ev" id="ev_${o.row.k}">${evHtml(o.ev)}</td></tr>`).join('')}</tbody></table></div><div id="evsum">${evSum(g)}</div>`;
+  }
+  return [tName(k), `<div class="thead"><span>${esc(def.ref)}</span><button class="btn ghost sm" data-a="help" data-k="${base(k)}">? Como fazer</button></div>
+    <label class="na"><input type="checkbox" data-a="na" ${td.na ? 'checked' : ''}> Ensaio não realizado / não aplicável</label>
+    <div class="${td.na ? 'dim' : ''}">${body}</div>
+    ${fieldHtml(F('obs', 'Observação deste ensaio', 'area'), td.obs, 't', 'obs')}
+    <div class="actions"><button class="btn" data-a="back">Concluir</button>${nextKey() ? `<button class="btn ghost" data-a="nextT">Próximo ensaio →</button>` : ''}</div>`];
+};
+const tInfo = g => g.ctx.t == null ? '⚠ Informe a temperatura (dados gerais ou acima) para as correções.' : `Correção de temperatura usando ${fmt(g.ctx.t)} °C.`;
+const nextKey = () => { const m = S.cur, i = m.keys.indexOf(S.key); return m.keys[i + 1]; };
+function cellHtml(c, o, ui) {
+  if (c.t === 'num' || c.t === 'text') { const raw = (S.cur.tests[S.key].u[ui] || {})[o.row.k] || {}; const v = raw[c.k] !== undefined ? raw[c.k] : (c.k === 'pl' && o.row.def != null ? '' : ''); return `<td><input ${c.t === 'num' ? 'inputmode="decimal"' : ''} data-o="t" data-b="u.${ui}.${o.row.k}.${c.k}" data-t="${c.t}" value="${esc(fmt(v))}" placeholder="${esc(c.k === 'pl' && o.row.def ? o.row.def : o.row['def_' + c.k] || c.ph || '')}" enterkeyhint="next" aria-label="${esc(o.row.l + ' ' + c.l)}"></td>`; }
+  return `<td class="${c.t}" id="c_${o.row.k}_${c.k}">${esc(fmt(o.r[c.k], c.d))}</td>`;
+}
+const dec = s => String(s || '').replace(/(\d)\.(\d)/g, '$1,$2');
+const evHtml = ev => !ev ? '' : ev[0] === 'info' ? (ev[1] ? `<span class="evi" title="${esc(ev[1])}">i</span>` : '<span class="evd">✓</span>') : `<span class="ev-${ev[0]}" title="${esc(dec(ev[1]))}">${ev[0] === 'ok' ? 'OK' : ev[0] === 'warn' ? '!' : '✕'}</span>${ev[1] ? `<small>${esc(dec(ev[1]))}</small>` : ''}`;
+const evSum = g => { const L = g.out.filter(o => o.ev && ['warn', 'bad'].includes(o.ev[0])); const n = g.out.filter(o => o.ev && o.ev[0] === 'ok').length; return (L.length ? `<ul class="evs">${L.map(o => `<li class="${o.ev[0]}"><b>${esc(o.row.l)}:</b> ${esc(dec(o.ev[1]))}</li>`).join('')}</ul>` : '') + (n && !L.length ? `<p class="evok">✓ ${n} linha(s) dentro do critério</p>` : ''); };
+function refreshTest() {
+  const m = S.cur, k = S.key, def = T[base(k)]; if (def.form.kind !== 'grid') return;
+  const g = calcGrid(k, m, S.ui);
+  for (const o of g.out) { for (const c of def.form.cols) { if (!['num', 'text'].includes(c.t)) { const el = document.getElementById('c_' + o.row.k + '_' + c.k); if (el) el.textContent = fmt(o.r[c.k], c.d); } } const ev = document.getElementById('ev_' + o.row.k); if (ev) ev.innerHTML = evHtml(o.ev); const tr = document.getElementById('r_' + o.row.k); if (tr) tr.className = o.ev ? 'st-' + o.ev[0] : ''; }
+  const es = $('#evsum'); if (es) es.innerHTML = evSum(g);
+  const ti = $('#tinfo'); if (ti) ti.textContent = tInfo(g);
+}
+
+V.crit = () => ['Critérios', `<p class="lead">Valores usados para aprovar ou alertar nos ensaios. Os padrões vêm dos MITs indicados; ajuste se a norma mudar. Campos vazios = só registra, sem julgar.</p>
+  <div class="list">${CRIT.map(([k, l, d, u, src]) => `<div class="box crit"><label for="cr_${k}"><b>${esc(l)}</b><small>${esc(src)}</small></label><div class="cin"><input id="cr_${k}" inputmode="decimal" data-o="c" data-b="crit.${k}" data-t="num" value="${esc(fmt(S.cfg.crit[k] !== undefined ? S.cfg.crit[k] : d))}" placeholder="—"><span>${esc(u)}</span></div></div>`).join('')}</div>
+  <section class="box"><h3>Tabelas de correção de temperatura</h3><p class="hint">Iguais às das fichas Copel: FP para 20 °C (colunas óleo c/ conservador, selado e TC/TP), megger para 75 °C e resistência de cobre para 75 °C (fator 309,5 ÷ (234,5 + t)). Temperatura usada: o maior valor entre ambiente e óleo.</p></section>`];
+
+V.dados = () => ['Dados', `
+  <section class="box"><h3>Backup e compartilhamento</h3><p>Cada celular guarda os próprios registros. Faça o backup no fim do dia e envie o arquivo (WhatsApp, e-mail). No outro celular, use <b>Importar arquivo</b>: registros iguais ficam com a versão mais recente.</p>
+  <div class="actions"><button class="btn" data-a="bkp">Fazer backup${navigator.canShare ? ' e enviar' : ''}</button><label class="btn ghost">Importar arquivo<input type="file" accept=".json,.ods,application/json" data-a="impAny" hidden></label></div>
+  <p class="hint">“Importar arquivo” aceita: backup (.json), conteúdo técnico (.json) e planilha de preventivas (.ods).${S.cfg.lastBkp ? ' Último backup: ' + new Date(S.cfg.lastBkp).toLocaleString('pt-BR') + '.' : ''}</p></section>
+  <section class="box"><h3>Conteúdo técnico</h3><p>${S.packOk ? (PUBLIC ? 'Carregado: ajuda dos ensaios e critérios dos MITs.' : 'Incluído nesta versão do app.') : 'Não carregado. Importe o arquivo <b>conteudo_tecnico.json</b> (ajuda dos ensaios e critérios). Ele não fica publicado na internet.'}</p>
+  <button class="btn ghost" data-a="tab" data-t="crit">Ver critérios de avaliação</button></section>
+  <section class="box"><h3>Planilhas</h3><p>Todas as manutenções e equipamentos numa planilha .ods.</p><div class="actions"><button class="btn" data-a="odsAll">Exportar tudo (.ods)</button>${(S.plan.items || []).length ? '<button class="btn ghost" data-a="odsBaixas">Baixas da programação (.ods)</button>' : ''}</div></section>
+  <section class="box"><h3>Situação</h3><p>${S.equip.length} equipamento(s) · ${S.manut.length} manutenção(ões) · ${S.manut.reduce((a, m) => a + (m.fotos || []).length, 0) + S.equip.reduce((a, e) => a + (e.fotos || []).length, 0)} foto(s) · ${(S.plan.items || []).length} preventiva(s) programadas.</p><p class="hint">${DB.ok ? 'Dados guardados neste aparelho (funciona sem internet).' : 'Armazenamento indisponível neste navegador.'}</p></section>
+  <section class="box"><h3>Instalar no celular</h3><p>Abra o endereço do app no Chrome do celular → menu ⋮ → <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>). Depois disso ele abre sem internet, inclusive dentro da subestação.</p></section>
+  <p class="hint">Preventivas SE · versão ${APPV}. Critérios e textos de ajuda baseados nos MITs 161903, 161905, 161910, 161913, 161914, 161922, 164321 e 164324, nas ITEEs e nos roteiros regionais de ensaios — revisar antes do uso oficial.</p>`];
+
+// ---------- ajuda ----------
+function helpHtml(id) {
+  const t = T[id], h = t.help;
+  if (!h) return `<h2>${esc(t.n)}</h2><p class="hint">${esc(t.ref)}</p><p class="alert">A ajuda deste ensaio fica no arquivo de conteúdo técnico, que não é publicado junto com o app. Importe o arquivo na aba Dados.</p>`;
+  return `<h2>${esc(t.n)}</h2><p class="hint">${esc(t.ref)}</p>
+  <h4>Para que serve</h4><p>${esc(h.obj)}</p>
+  ${h.prep.length ? `<h4>Antes de começar</h4><ul>${h.prep.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+  <h4>Como fazer</h4><ol>${h.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+  <h4>Como avaliar</h4><p class="crit-t">${esc(h.crit)}</p>
+  ${h.warn.length ? `<h4>Atenção</h4><ul class="warn-l">${h.warn.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
+}
+
+// ---------- fotos ----------
+async function compress(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const s = Math.min(1, 1280 / Math.max(img.width, img.height)); const w = Math.round(img.width * s), h = Math.round(img.height * s);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    return { id: uid(), d: cv.toDataURL('image/jpeg', 0.72), w, h, cap: '' };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- eventos ----------
+const objOf = o => o === 'm' ? S.cur : o === 'e' ? S.curE : o === 'c' ? S.cfg : o === 't' ? S.cur.tests[S.key] : null;
+const storeOf = o => o === 'e' ? 'equip' : o === 'c' ? 'cfg' : 'manut';
+const rootOf = o => o === 't' ? S.cur : objOf(o);
+function setPath(obj, path, v) { const ps = path.split('.'); let x = obj; for (let i = 0; i < ps.length - 1; i++) { const k = ps[i], nk = ps[i + 1]; if (x[k] == null) x[k] = /^\d+$/.test(nk) && !['u'].includes(k) ? [] : {}; if (k === 'u' && !Array.isArray(x[k])) x[k] = []; x = x[k]; } x[ps[ps.length - 1]] = v; }
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  if (el.dataset.a === 'pq') { S.pf.q = el.value; const pos = el.selectionStart; render(); const n = document.querySelector('[data-a=pq]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+  if (el.dataset.a === 'q') { S.q = el.value; const pos = el.selectionStart; render(); const n = $('.search'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+  if (!el.dataset.b) return;
+  const o = el.dataset.o, obj = objOf(o); if (!obj) return;
+  const v = el.dataset.t === 'num' ? num(el.value) : el.value;
+  setPath(obj, el.dataset.b, v);
+  if (el.tagName === 'SELECT' && S.view === 'test') { const def = T[base(S.key)]; if (def.form.kind === 'check') el.className = def.form.bad.includes(v) ? 'isbad' : v ? 'isok' : ''; }
+  save(storeOf(o), rootOf(o));
+  if (o === 'm' && /^(date|os)$/.test(el.dataset.b)) syncPlan(S.cur);
+  if (S.view === 'test') refreshTest();
+});
+document.addEventListener('change', async ev => {
+  const el = ev.target, a = el.dataset.a;
+  if (a === 'addPh') {
+    const o = el.dataset.o, obj = objOf(o); obj.fotos = obj.fotos || [];
+    for (const f of el.files) { try { obj.fotos.push(await compress(f)); } catch (e) { toast('Não foi possível ler a imagem'); } }
+    save(storeOf(o), obj, true); render();
+  }
+  if (a === 'na') { const td = S.cur.tests[S.key]; td.na = el.checked; save('manut', S.cur, true); render(); }
+  if (a === 'impAny') { const f = el.files[0]; if (f) await importAny(f); el.value = ''; }
+  if (a === 'pcid') { S.pf.cid = el.value; render(); }
+  if (a === 'pstsel') { S.pf.st = el.value; render(); }
+  if (el.dataset.b && el.tagName === 'SELECT' && S.view === 'manut') { }
+});
+document.addEventListener('click', async ev => {
+  const el = ev.target.closest('[data-a]'); if (!el || el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'button') return;
+  const a = el.dataset.a, id = el.dataset.id;
+  if (el.tagName === 'SELECT' || (el.tagName === 'INPUT')) return;
+  switch (a) {
+    case 'tab': $('#sheet').hidden = true; tab(el.dataset.t); break;
+    case 'pst': S.pf.st = S.pf.st === el.dataset.v ? 'pend' : el.dataset.v; render(); break;
+    case 'pitem': planSheet(el.dataset.k); break;
+    case 'pstart': startFromPlan(S.plan.items.find(x => x.k === el.dataset.k)); break;
+    case 'openMs': $('#sheet').hidden = true; go('manut', { id }); break;
+    case 'pundo': { const it = S.plan.items.find(x => x.k === el.dataset.k); it.baixa = ''; save('cfg', S.plan, true); $('#sheet').hidden = true; render(); break; }
+    case 'pquick': { const it = S.plan.items.find(x => x.k === el.dataset.k); it.baixa = $('#qb_d').value || today(); it.os = $('#qb_o').value; save('cfg', S.plan, true); $('#sheet').hidden = true; toast('Baixa registrada'); render(); break; }
+    case 'odsBaixas': await saveFile('Baixas_Preventivas_' + today() + '.ods', odsBaixas()); break;
+    case 'pdfGo': $('#sheet').hidden = true; rememberExec(); await saveFile(fileBase(S.cur) + '.pdf', new Blob([buildPdf(S.cur)], { type: 'application/pdf' })); break;
+    case 'back': back(); break;
+    case 'closeSheet': $('#sheet').hidden = true; break;
+    case 'novo': go('novo', {}); break;
+    case 'openM': go('manut', { id }); break;
+    case 'openEq': go('equip', { id }); break;
+    case 'newEq': { const t = el.dataset.t, d = EQ[t]; const e = { id: uid(), tipo: t, units: Array.from({ length: d.units }, () => ({})), fotos: [], created: Date.now() }; S.equip.push(e); save('equip', e, true); go('equip', { id: e.id }); toast('Preencha os dados de placa. Use ‹ para voltar.'); break; }
+    case 'delEq': ask('Excluir este equipamento? As manutenções dele continuam guardadas.', 'Excluir', () => { S.equip = S.equip.filter(e => e.id !== id); DB.del('equip', id); back(); }); break;
+    case 'pickEq': go('novo', { eq: id }); break;
+    case 'novoEq': go('novo', { eq: id }); break;
+    case 'mkM': {
+      const e = eqById(S.p.eq), d = EQ[e.tipo], t = el.dataset.t;
+      const m = newManut(e, t);
+      S.stack = [['home', {}]]; S.view = 'manut'; S.p = { id: m.id }; render(); window.scrollTo(0, 0);
+      if (!d.mt[t].t.length) toast('Manutenção especial: adicione os ensaios abaixo.'); break;
+    }
+    case 'openT': S.ui = 0; go('test', { id: S.cur.id, k: el.dataset.k }); break;
+    case 'nextT': { const n = nextKey(); S.ui = 0; S.key = n; S.p = { id: S.cur.id, k: n }; render(); window.scrollTo(0, 0); break; }
+    case 'help': sheet(helpHtml(el.dataset.k)); break;
+    case 'addT': S.cur.keys.push(el.dataset.k); save('manut', S.cur, true); render(); toast('Ensaio adicionado'); break;
+    case 'ui': S.ui = +el.dataset.i; render(); break;
+    case 'allOk': { const def = T[base(S.key)], td = S.cur.tests[S.key], e = eqById(S.cur.eq); const nu = def.form.units ? Math.max(1, EQ[e.tipo].units) : 1; for (let u = 0; u < nu; u++) { td.u[u] = td.u[u] || {}; for (const [k] of def.form.items) if (!td.u[u][k]) td.u[u][k] = def.form.opts[0]; } save('manut', S.cur, true); render(); break; }
+    case 'par': S.cur.par = S.cur.par === el.dataset.v ? '' : el.dataset.v; save('manut', S.cur, true); syncPlan(S.cur); render(); if (S.cur.par && (S.cur.plan || []).length) toast('Preventiva marcada como realizada na Programação'); break;
+    case 'addEx': S.cur.exec = S.cur.exec || []; S.cur.exec.push({ n: '', r: '' }); save('manut', S.cur, true); render(); break;
+    case 'delEx': S.cur.exec.splice(+el.dataset.i, 1); save('manut', S.cur, true); render(); break;
+    case 'lastEx': S.cur.exec = JSON.parse(JSON.stringify(S.cfg.exec)); save('manut', S.cur, true); render(); break;
+    case 'delM': ask('Excluir esta manutenção e todos os dados dela?', 'Excluir', () => { const dm = S.cur; dm.plan = []; dm.par = ''; syncPlan(dm); S.manut = S.manut.filter(m => m.id !== S.cur.id); DB.del('manut', S.cur.id); S.stack = []; go('home', {}, false); }); break;
+    case 'delPh': { const o = el.dataset.o, obj = objOf(o); ask('Excluir esta foto?', 'Excluir', () => { obj.fotos.splice(+el.dataset.i, 1); save(storeOf(o), obj, true); render(); }); break; }
+    case 'viewPh': { const p = objOf(el.dataset.o).fotos[+el.dataset.i]; sheet(`<img class="big" src="${p.d}" alt=""><p>${esc(p.cap || '')}</p>`); break; }
+    case 'pdf': { const pend = S.cur.keys.filter(k => ['pend', 'part'].includes(testStatus(S.cur, k))); if (pend.length || !S.cur.par) { sheet(`<h2>Antes de gerar o PDF</h2>${pend.length ? `<p>${pend.length} ensaio(s) ainda ${pend.length > 1 ? 'estão' : 'está'} pendente(s) ou incompleto(s):</p><ul>${pend.map(k => `<li>${esc(tName(k))} — ${ST[testStatus(S.cur, k)][0]}</li>`).join('')}</ul><p class="hint">Se algum não foi feito, abra e marque “Ensaio não realizado”.</p>` : ''}${!S.cur.par ? '<p>O <b>parecer</b> ainda não foi escolhido.</p>' : ''}<div class="row"><button class="btn ghost" data-a="closeSheet">Voltar e completar</button><button class="btn" data-a="pdfGo">Gerar mesmo assim</button></div>`); break; } rememberExec(); await saveFile(fileBase(S.cur) + '.pdf', new Blob([buildPdf(S.cur)], { type: 'application/pdf' })); break; }
+    case 'ficha': { const e = eqById(S.cur.eq); if (!TPL[e.tipo]) { toast('Modelo da ficha não carregado: importe o conteúdo técnico em Dados'); break; } rememberExec(); try { await saveFile('Ficha_' + fileBase(S.cur) + '.ods', await FICHAS[e.tipo](S.cur)); } catch (err) { toast('Erro ao gerar a ficha: ' + err.message); } break; }
+    case 'ods': rememberExec(); await saveFile(fileBase(S.cur) + '.ods', odsManut(S.cur)); break;
+    case 'odsAll': await saveFile('Preventivas_SE_' + today() + '.ods', odsAll()); break;
+    case 'bkp': { const name = 'Backup_Preventivas_SE_' + today() + '.json', blob = new Blob([JSON.stringify({ app: 'preventivas-se', v: 2, equip: S.equip, manut: S.manut, cfg: S.cfg, plan: S.plan })], { type: 'application/json' }); const okk = await shareOrSave(name, blob); if (okk) { S.cfg.lastBkp = Date.now(); save('cfg', S.cfg, true); render(); } break; }
+  }
+});
+function rememberExec() { const ex = (S.cur.exec || []).filter(x => x.n); if (ex.length) { S.cfg.exec = ex; save('cfg', S.cfg, true); } }
+const fileBase = m => { const e = eqById(m.eq); return [EQ[e.tipo].s, e.se, e.cod || e.copel || e.circ, m.tipo, m.date].filter(Boolean).join('_').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_'); };
+async function importAny(file) {
+  if (/\.ods$/i.test(file.name)) { try { await importPlan(file); } catch (e) { toast('Não consegui ler a planilha: ' + e.message); } return; }
+  let d; try { d = JSON.parse(await file.text()); } catch (e) { toast('Arquivo inválido'); return; }
+  if (d && d.app === 'preventivas-se-conteudo') { packApply(d); S.packOk = true; DB.put('cfg', { id: 'pack', data: d }); toast('Conteúdo técnico carregado'); render(); return; }
+  importBkp(d);
+}
+function importBkp(d) {
+  if (!d || d.app !== 'preventivas-se') { toast('Não é um arquivo deste app'); return; }
+  let n = 0; const merge = (arr, list, store) => { for (const o of list || []) { const i = arr.findIndex(x => x.id === o.id); if (i < 0) { arr.push(o); DB.put(store, o); n++; } else if ((o.upd || 0) > (arr[i].upd || 0)) { arr[i] = o; DB.put(store, o); n++; } } };
+  merge(S.equip, d.equip, 'equip'); merge(S.manut, d.manut, 'manut'); S.equip.forEach(fixEq);
+  if (d.plan && (d.plan.items || []).length) { if (!(S.plan.items || []).length) { S.plan = d.plan; n++; } else { const rm = Object.fromEntries(d.plan.items.map(x => [x.k, x])); for (const it of S.plan.items) { const o = rm[it.k]; if (o && o.baixa && !it.baixa) { it.baixa = o.baixa; it.os = o.os || it.os; it.mid = o.mid; n++; } } } save('cfg', S.plan, true); }
+  toast(n + ' registro(s) importado(s) ou atualizado(s)'); render();
+}
+const bkpDue = () => (S.manut.length || S.equip.length) && (!S.cfg.lastBkp || (Date.now() - S.cfg.lastBkp > 3 * 864e5 && [...S.manut, ...S.equip].some(x => (x.upd || 0) > S.cfg.lastBkp)));
+async function shareOrSave(name, blob) {
+  try { const f = new File([blob], name, { type: blob.type }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: name }); toast('Backup enviado'); return true; } } catch (e) { if (e && e.name === 'AbortError') return false; }
+  return saveFile(name, blob);
+}
+function fixEq(e) {
+  if (!EQ[e.tipo]) { const bad = e.tipo; e.tipo = e.mod || e.contMax || e.icc ? 'ADR' : e.z0 || e.imax ? 'RTA' : e.nuc ? 'TC' : e.vp || e.exat ? 'TP' : e.ders ? 'TFV' : (e.units || []).length === 3 ? 'REG' : 'OUT'; if (bad && !e.tp) e.tp = bad; e.upd = Date.now(); DB.put('equip', e); }
+  (e.units || []).forEach(u => { if (u && u.tipo && !u.tp) { u.tp = u.tipo; delete u.tipo; } });
+  if (EQ[e.tipo].units && (!e.units || e.units.length < EQ[e.tipo].units)) { e.units = e.units || []; while (e.units.length < EQ[e.tipo].units) e.units.push({}); }
+}
+document.addEventListener('keydown', ev => {
+  const el = ev.target; if (ev.key !== 'Enter' || el.tagName !== 'INPUT' || !el.closest('#app')) return;
+  const all = [...document.querySelectorAll('#app input:not([type=checkbox]):not([type=file]):not([type=date]), #app select')].filter(x => x.offsetParent);
+  const i = all.indexOf(el); if (i >= 0 && all[i + 1]) { ev.preventDefault(); all[i + 1].focus(); if (all[i + 1].select) all[i + 1].select(); } else { ev.preventDefault(); el.blur(); }
+});
+async function saveFile(name, blob) {
+  if (window.claude && window.claude.use) {
+    try { const dl = S.dl || await window.claude.use('downloads'); if (dl) { await dl.save({ filename: name, data: blob }); toast('Arquivo salvo'); return true; } }
+    catch (e) { toast(e && e.code === 'rejected_extension' ? 'Este formato só baixa no app instalado' : e && e.code === 'declined' ? 'Download cancelado' : 'Não foi possível salvar aqui: ' + (e.message || e.code || e)); return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); toast('Arquivo gerado: ' + name); return true;
+}
+
+// ---------- início ----------
+(async () => {
+  await DB.open();
+  if (DB.ok) {
+    S.equip = await DB.all('equip'); S.manut = await DB.all('manut'); const cf = await DB.all('cfg');
+    const c = cf.find(x => x.id === 'cfg'); if (c) S.cfg = Object.assign({ crit: {}, exec: [] }, c);
+    const pl = cf.find(x => x.id === 'plan'); if (pl) S.plan = pl;
+    const pk = cf.find(x => x.id === 'pack'); if (pk && packApply(pk.data)) S.packOk = true;
+    S.equip.forEach(fixEq);
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
+  }
+  go((S.plan.items || []).length ? 'plan' : 'home', {}, false);
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { try { navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { } }
+  if (window.claude && window.claude.use) { window.claude.use('downloads').then(d => { S.dl = d; }).catch(() => { }); }
+})();
+
+// ===== Programação (planilha Preventivas) =====
+const FAM = { '052R': 'Religador', '112': 'Regulador de tensão', '102': 'Transformador de força', '103': 'Reator de aterramento', '105P': 'TP', '105C': 'TC', '300': 'Relé microprocessado', '301': 'Controle microprocessado', '052D': 'Disjuntor', '052C': 'Chave / disjuntor de BC', '130': 'Baterias', '125': 'Retificador', 'INV': 'Inversor', 'UTR': 'UTR', 'RELE': 'Relé', 'RELES': 'Relés', 'Insp_O_34': 'Inspeção tipo O (34,5 kV)', 'Insp_O_69/138': 'Inspeção tipo O (69/138 kV)', 'TERMOVISOR': 'Termovisão', 'TESTE_OPER': 'Teste operacional', 'CHAVE_S': 'Chaves seccionadoras' };
+const FAM2EQ = { '112': 'REG', '052R': 'ADR', '102': 'TFV', '103': 'RTA', '105P': 'TP', '105C': 'TC' };
+const famName = it => FAM[it.fam] || FAM[it.grp] || it.fam || it.grp || 'Equipamento';
+const ptipo = t => String(t || '').replace(/\(T\)/i, '').trim();
+function planMt(eqT, t) {
+  const d = EQ[eqT]; if (!d) return 'G';
+  const map = { REG: { P: 'P', G: 'G', O: 'O' }, ADR: { G: 'G', P: 'P' }, TFV: { G: 'EP', AO: 'AO', O: 'O' }, RTA: { G: 'G', '': 'G', O: 'O' }, TP: { G: 'G', P: 'P' }, TC: { G: 'P', P: 'P' }, OUT: {} }[eqT] || {};
+  const k = map[t]; return k && d.mt[k] ? k : d.mt.G ? 'G' : d.mt.P ? 'P' : Object.keys(d.mt)[0];
+}
+const daysTo = d => d ? Math.round((new Date(d + 'T12:00') - new Date(today() + 'T12:00')) / 864e5) : null;
+const pst = it => it.baixa ? 'real' : !it.prox ? 'sem' : daysTo(it.prox) < 0 ? 'atr' : daysTo(it.prox) <= 30 ? 'v30' : 'vence';
+const pstChip = it => { const s = pst(it), d = daysTo(it.prox); return s === 'real' ? `<span class="chip ok">Realizado ${dBR(it.baixa).slice(0, 5)}</span>` : s === 'atr' ? `<span class="chip bad">Atrasado ${-d} d</span>` : s === 'v30' ? `<span class="chip warn">Vence em ${d} d</span>` : s === 'sem' ? '<span class="chip pend">Sem data</span>' : `<span class="chip pend">${dBR(it.prox)}</span>`; };
+
+// ---------- leitura de .ods no navegador ----------
+async function unzipEntry(buf, want) {
+  const u = new Uint8Array(buf), dv = new DataView(buf); let e = u.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('Arquivo não é .ods/.zip');
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl));
+    if (name === want) {
+      const st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = u.subarray(st, st + csize);
+      if (method === 0) return data;
+      const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); return new Uint8Array(out);
+    }
+    p += 46 + nl + xl + cl;
+  }
+  throw new Error('content.xml não encontrado');
+}
+function odsTables(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml'), TN = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0', ON = 'urn:oasis:names:tc:opendocument:xmlns:office:1.0';
+  return [...doc.getElementsByTagNameNS(TN, 'table')].map(t => {
+    const rows = [];
+    for (const r of t.getElementsByTagNameNS(TN, 'table-row')) {
+      const rr = +(r.getAttributeNS(TN, 'number-rows-repeated') || 1), cells = [];
+      for (const c of r.children) {
+        if (c.localName !== 'table-cell' && c.localName !== 'covered-table-cell') continue;
+        const rep = Math.min(+(c.getAttributeNS(TN, 'number-columns-repeated') || 1), 40), vt = c.getAttributeNS(ON, 'value-type');
+        const v = vt === 'float' || vt === 'percentage' || vt === 'currency' ? +c.getAttributeNS(ON, 'value') : vt === 'date' ? (c.getAttributeNS(ON, 'date-value') || '').slice(0, 10) : [...c.getElementsByTagNameNS('urn:oasis:names:tc:opendocument:xmlns:text:1.0', 'p')].map(x => x.textContent).join(' ').trim();
+        for (let i = 0; i < rep; i++) cells.push(v);
+      }
+      if (!cells.some(x => x !== '' && x != null)) continue;
+      for (let i = 0; i < Math.min(rr, 5); i++) rows.push(cells);
+    }
+    return { name: t.getAttributeNS(TN, 'name'), rows };
+  });
+}
+const toISO = v => { if (!v) return ''; if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10); const m = String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : ''; };
+function planFromTables(tabs) {
+  const items = [], seen = {};
+  for (const t of tabs) {
+    const hi = t.rows.findIndex(r => r.some(c => String(c).trim().toUpperCase() === 'LOCALIZAÇÃO'));
+    if (hi < 0) continue;
+    const H = t.rows[hi].map(c => String(c).trim().toUpperCase()), col = n => H.findIndex(h => h.startsWith(n));
+    if (col('DATA DA PR') < 0 || col('EQUIPAMENTO') < 0) continue;
+    const C = { ult: col('DATA DA ULT'), prox: col('DATA DA PR'), loc: col('LOCALIZA'), eq: col('EQUIPAMENTO'), fam: col('CONFER'), grp: col('GRUPO'), tipo: col('TIPO'), baixa: col('BAIXA'), os: col('OS') };
+    t.rows.slice(hi + 1).forEach((r, i) => {
+      const loc = String(r[C.loc] || '').trim(); if (!loc) return;
+      const seg = loc.split('/'), it = { cid: t.name, row: i, loc, se: seg[5] || seg[seg.length - 1], pos: seg[6] || '', eq: String(r[C.eq] || '').trim(), fam: String(r[C.fam] || '').trim(), grp: String(r[C.grp] || '').trim(), tipo: ptipo(r[C.tipo]), ult: toISO(r[C.ult]), prox: toISO(r[C.prox]), baixa: toISO(r[C.baixa]), os: String(r[C.os] || '').trim() };
+      let k = [it.cid, it.loc, it.eq, it.grp, it.tipo].join('|'); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) k += '#' + seen[k]; it.k = k; items.push(it);
+    });
+  }
+  return items;
+}
+async function importPlan(file) {
+  const buf = await file.arrayBuffer(), xml = new TextDecoder().decode(await unzipEntry(buf, 'content.xml'));
+  const items = planFromTables(odsTables(xml)); if (!items.length) { toast('Não encontrei abas com a coluna LOCALIZAÇÃO'); return; }
+  const old = Object.fromEntries((S.plan.items || []).map(x => [x.k, x])); let kept = 0;
+  for (const it of items) { const o = old[it.k]; if (o && (o.baixa || o.mid)) { if (!it.baixa) it.baixa = o.baixa; if (!it.os) it.os = o.os; it.mid = o.mid; kept++; } }
+  S.plan = { id: 'plan', file: file.name, imported: Date.now(), items }; save('cfg', S.plan, true);
+  toast(items.length + ' preventivas importadas' + (kept ? ' (' + kept + ' baixas mantidas)' : '')); tab('plan');
+}
+
+// ---------- vínculo com equipamentos e manutenções ----------
+const eqCodes = e => [e.copel, ...(e.units || []).map(u => u.copel)].filter(Boolean);
+function regGroup(it) { const codes = [...new Set(S.plan.items.filter(x => x.loc === it.loc && x.fam === '112' && x.eq).map(x => x.eq))].sort(); const i = codes.indexOf(it.eq); return codes.slice(Math.floor(i / 3) * 3, Math.floor(i / 3) * 3 + 3); }
+function eqForItem(it, create) {
+  const t = FAM2EQ[it.fam] || 'OUT';
+  let e = it.eq ? S.equip.find(x => eqCodes(x).includes(it.eq)) : S.equip.find(x => x.tipo === 'OUT' && x.ploc === it.loc && x.grp === it.grp);
+  if (e || !create) return e;
+  const d = EQ[t]; e = { id: uid(), tipo: t, se: it.se, cod: it.pos, units: Array.from({ length: d.units }, () => ({})), fotos: [], created: Date.now(), cid: it.cid, ploc: it.loc };
+  if (t === 'REG') regGroup(it).forEach((c, i) => { e.units[i].copel = c; }); else e.copel = it.eq;
+  if (t === 'OUT') { e.fam = famName(it); e.grp = it.grp; }
+  if (t === 'TFV' || t === 'ADR' || t === 'RTA') e.circ = it.pos;
+  S.equip.push(e); save('equip', e, true); return e;
+}
+function itemsForM(m) { return (S.plan.items || []).filter(x => (m.plan || []).includes(x.k)); }
+function syncPlan(m) {
+  if (!S.plan.items) return; let ch = false;
+  for (const it of S.plan.items) {
+    const linked = (m.plan || []).includes(it.k);
+    if (linked && m.par) { if (it.baixa !== m.date || it.os !== (m.os || it.os) || it.mid !== m.id) { it.baixa = m.date; if (m.os) it.os = m.os; it.mid = m.id; ch = true; } }
+    else if (it.mid === m.id && (!linked || !m.par)) { it.baixa = ''; it.mid = ''; ch = true; }
+  }
+  if (ch) save('cfg', S.plan);
+}
+function newManut(e, t, extra = {}) {
+  const d = EQ[e.tipo];
+  const m = Object.assign({ id: uid(), eq: e.id, tipo: t, date: today(), os: '', keys: d.mt[t].t.filter(x => !T[base(x)].onlyIf || T[base(x)].onlyIf(e)), tests: {}, fotos: [], obs: '', par: '', exec: [], created: Date.now() }, extra);
+  // visita: mesma SE no mesmo dia -> copia dados gerais
+  const sib = S.manut.filter(x => x.date === m.date && x.id !== m.id && (eqById(x.eq) || {}).se === e.se && e.se).sort((a, b) => b.created - a.created)[0];
+  if (sib) { ['ta', 'ura'].forEach(k => { if (has(sib[k])) m[k] = sib[k]; }); if (!m.os && sib.os) m.os = sib.os; if (sib.exec && sib.exec.length) m.exec = JSON.parse(JSON.stringify(sib.exec)); m.vis = sib.vis || sib.id; sib.vis = m.vis; save('manut', sib, true); setTimeout(() => toast('Visita à SE ' + e.se + ': data, OS, temperatura, umidade e equipe copiadas'), 300); }
+  S.manut.push(m); save('manut', m, true); return m;
+}
+function startFromPlan(it) {
+  const e = eqForItem(it, true), t = planMt(e.tipo, it.tipo);
+  const keys = e.tipo === 'REG' ? S.plan.items.filter(x => x.loc === it.loc && x.fam === '112' && x.tipo === it.tipo && regGroup(it).includes(x.eq) && !x.baixa).map(x => x.k) : [it.k];
+  const m = newManut(e, t, { os: it.os || '', plan: keys });
+  S.stack = [['plan', {}]]; S.view = 'manut'; S.p = { id: m.id }; $('#sheet').hidden = true; render(); window.scrollTo(0, 0);
+}
+
+// ---------- tela Programação ----------
+V.plan = () => {
+  const P = S.plan, items = P.items || [];
+  if (!items.length) return ['Programação', `<div class="empty"><b>Nenhuma programação importada.</b><br>Importe a planilha de preventivas (.ods) com uma aba por cidade. O app lê as colunas LOCALIZAÇÃO, EQUIPAMENTO, TIPO, DATA DA PRÓXIMA, Baixa e OS.</div><label class="btn big" style="margin-top:14px">Importar planilha (.ods)<input type="file" accept=".ods,application/vnd.oasis.opendocument.spreadsheet" data-a="impAny" hidden></label>`];
+  const f = S.pf || (S.pf = { cid: '', st: 'pend', q: '' });
+  const cids = [...new Set(items.map(x => x.cid))];
+  const base = items.filter(x => !f.cid || x.cid === f.cid);
+  const n = s => base.filter(x => pst(x) === s).length, real = n('real');
+  const q = f.q.toLowerCase();
+  const list = base.filter(x => (f.st === 'all' || (f.st === 'pend' ? pst(x) !== 'real' : f.st === 'atr' ? pst(x) === 'atr' : f.st === 'v30' ? pst(x) === 'v30' : pst(x) === 'real')) && (!q || [x.eq, x.se, x.pos, famName(x), x.cid, x.os].join(' ').toLowerCase().includes(q)));
+  const by = {}; list.forEach(x => (by[x.cid + ' · ' + x.se] = by[x.cid + ' · ' + x.se] || []).push(x));
+  const groups = Object.entries(by).sort((a, b) => Math.min(...a[1].map(x => daysTo(x.prox) ?? 9e9)) - Math.min(...b[1].map(x => daysTo(x.prox) ?? 9e9)));
+  return ['Programação', `
+    <div class="kpis"><button class="kpi bad${f.st === 'atr' ? ' on' : ''}" data-a="pst" data-v="atr"><b>${n('atr')}</b>atrasadas</button><button class="kpi warn${f.st === 'v30' ? ' on' : ''}" data-a="pst" data-v="v30"><b>${n('v30')}</b>vencem em 30 d</button><button class="kpi ok${f.st === 'real' ? ' on' : ''}" data-a="pst" data-v="real"><b>${real}</b>realizadas</button><button class="kpi${f.st === 'pend' ? ' on' : ''}" data-a="pst" data-v="pend"><b>${base.length ? Math.round(real / base.length * 100) : 0}%</b>concluído</button></div>
+    <div class="pbar"><i style="width:${base.length ? real / base.length * 100 : 0}%"></i></div>
+    <div class="pfil"><select data-a="pcid" aria-label="Cidade"><option value="">Todas as cidades (${items.length})</option>${cids.map(c => `<option value="${esc(c)}"${c === f.cid ? ' selected' : ''}>${esc(c.replace(/_/g, ' '))} (${items.filter(x => x.cid === c).length})</option>`).join('')}</select>
+    <select data-a="pstsel" aria-label="Situação">${[['pend', 'Pendentes'], ['atr', 'Atrasadas'], ['v30', 'Vencem em 30 dias'], ['real', 'Realizadas'], ['all', 'Todas']].map(([v, l]) => `<option value="${v}"${f.st === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <input class="search" placeholder="Buscar equipamento, SE, posição ou OS" value="${esc(f.q)}" data-a="pq">
+    ${groups.map(([g, its]) => `<h3 class="sec">${esc(g.replace(/_/g, ' '))} <small>${its.length}</small></h3><div class="list">${its.sort((a, b) => (a.prox || '9').localeCompare(b.prox || '9')).map(it => `<button class="card pit" data-a="pitem" data-k="${esc(it.k)}"><span class="pl"><b>${esc(it.eq || famName(it))}</b><small>${esc(famName(it))}${it.pos ? ' · ' + esc(it.pos) : ''} · tipo ${esc(it.tipo || '—')}${FAM2EQ[it.fam] ? ' · <i class="tag">ensaios</i>' : ''}</small></span>${pstChip(it)}</button>`).join('')}</div>`).join('') || '<div class="empty">Nada nesse filtro.</div>'}
+    <section class="box" style="margin-top:18px"><h3>Planilha</h3><p class="hint">${esc(P.file || '')} · importada em ${new Date(P.imported).toLocaleDateString('pt-BR')}. Importar de novo atualiza a lista e mantém as baixas feitas no app.</p>
+    <div class="actions"><button class="btn" data-a="odsBaixas">Exportar baixas (.ods)</button><label class="btn ghost">Importar nova versão<input type="file" accept=".ods" data-a="impAny" hidden></label></div></section>`];
+};
+function planSheet(k) {
+  const it = S.plan.items.find(x => x.k === k); if (!it) return;
+  const m = it.mid && mById(it.mid), e = eqForItem(it, false), sup = !!FAM2EQ[it.fam];
+  const open = S.manut.filter(x => (x.plan || []).includes(it.k) && !x.par).sort((a, b) => b.created - a.created)[0];
+  sheet(`<h2>${esc(it.eq || famName(it))}</h2><p class="hint">${esc(famName(it))} · ${esc(it.cid.replace(/_/g, ' '))} · SE ${esc(it.se)}${it.pos ? ' · ' + esc(it.pos) : ''}</p>
+    <table class="kv"><tr><th>Grupo / tipo</th><td>${esc(it.grp)} · ${esc(it.tipo || '—')}</td></tr><tr><th>Última</th><td>${dBR(it.ult) || '—'}</td></tr><tr><th>Próxima</th><td>${dBR(it.prox) || '—'}</td></tr><tr><th>Situação</th><td>${pstChip(it)}</td></tr>${it.os ? `<tr><th>OS</th><td>${esc(it.os)}</td></tr>` : ''}<tr><th>Localização</th><td class="small">${esc(it.loc)}</td></tr></table>
+    ${e ? `<p class="hint">Equipamento no app: <b>${esc(eqName(e))}</b></p>` : ''}
+    <div class="actions">${m ? `<button class="btn" data-a="openMs" data-id="${m.id}">Abrir manutenção</button>` : open ? `<button class="btn" data-a="openMs" data-id="${open.id}">Continuar manutenção</button>` : `<button class="btn" data-a="pstart" data-k="${esc(it.k)}">${sup ? 'Iniciar manutenção com ensaios' : 'Registrar execução'}</button>`}</div>
+    ${it.baixa && !it.mid ? `<button class="btn ghost" data-a="pundo" data-k="${esc(it.k)}">Desfazer baixa</button>` : ''}
+    ${!it.baixa ? `<details class="more"><summary>Dar baixa rápida (sem registro no app)</summary><div class="flds"><label class="fld">Data<input type="date" id="qb_d" value="${today()}"></label><label class="fld">OS<input id="qb_o" value="${esc(it.os)}"></label></div><button class="btn ghost" data-a="pquick" data-k="${esc(it.k)}" style="margin-top:8px">Confirmar baixa</button></details>` : ''}`);
+}
+function odsBaixas() {
+  const items = S.plan.items || [], cids = [...new Set(items.map(x => x.cid))];
+  const sit = it => pst(it) === 'real' ? 'Realizado' : pst(it) === 'atr' ? 'Atrasado' : 'Vence';
+  const D = v => v ? { d: v } : '';
+  const head = B(['Situação Prev SE', 'Dias Vencidos PS SE', 'DATA DA ULTIMA', 'DATA DA PRÓXIMA', 'LOCALIZAÇÃO', 'EQUIPAMENTO', 'Conferencia familia', 'GRUPO MANUTENÇÃO', 'TIPO', 'Baixa', 'OS']);
+  const sheets = [{ name: 'Baixas', rows: [B(['Aba', 'LOCALIZAÇÃO', 'EQUIPAMENTO', 'GRUPO MANUTENÇÃO', 'TIPO', 'DATA DA PRÓXIMA', 'Baixa', 'OS', 'Parecer'])].concat(items.filter(x => x.baixa).map(it => [it.cid, it.loc, { t: it.eq }, it.grp, it.tipo + '(T)', D(it.prox), D(it.baixa), { t: it.os }, (mById(it.mid) || {}).par || 'baixa rápida'])) }];
+  for (const c of cids) sheets.push({ name: c, rows: [head].concat(items.filter(x => x.cid === c).map(it => [sit(it), it.baixa ? 0 : -(daysTo(it.prox) ?? 0), D(it.ult), D(it.prox), it.loc, { t: it.eq }, { t: it.fam }, it.grp, it.tipo + '(T)', D(it.baixa), { t: it.os }])) });
+  return ods(sheets);
+}
+
+// ===== Exportação: tabelas, PDF, ODS =====
+// Transforma um ensaio em blocos de tabela (usado no PDF e na planilha)
+function testBlocks(m, key) {
+  const def = T[base(key)], e = eqById(m.eq), td = m.tests[key] || { f: {}, u: [] };
+  const labels = unitLabels(e), blocks = [];
+  const evTxt = ev => dec(evTxt0(ev));
+  const evTxt0 = ev => !ev ? '' : ev[0] === 'ok' ? 'OK' : ev[0] === 'warn' ? 'Atenção' + (ev[1] ? ': ' + ev[1] : '') : ev[0] === 'bad' ? 'Reprovado' + (ev[1] ? ': ' + ev[1] : '') : (ev[1] || '');
+  if (def.form.kind === 'check') {
+    const cols = def.form.units && labels.length ? labels : ['Resultado'];
+    blocks.push({ title: '', head: ['Item', ...cols], rows: def.form.items.map(([k, l]) => [l, ...cols.map((_, u) => (td.u[u] || {})[k] || '')]).filter(r => r.slice(1).some(Boolean)) });
+  } else {
+    const nu = def.form.units && labels.length ? labels.length : 1;
+    for (let u = 0; u < nu; u++) {
+      const g = calcGrid(key, m, u), cols = def.form.cols;
+      const rows = g.out.filter(o => o.has).map(o => [o.row.l, ...cols.map(c => c.t === 'num' || c.t === 'text' ? fmt(((td.u[u] || {})[o.row.k] || {})[c.k] ?? (c.k === 'pl' ? o.r.pl : '')) : fmt(o.r[c.k], c.d)), evTxt(o.ev)]);
+      blocks.push({ title: def.form.units && labels.length ? labels[u] : '', head: ['', ...cols.map(c => c.l), 'Situação'], rows, num: cols.map(c => c.t !== 'text') });
+    }
+  }
+  const fl = (def.form.fields || []).map(x => [x[1], td.f[x[0]] != null && td.f[x[0]] !== '' ? td.f[x[0]] : '', x[3]]).concat([['Temp. ambiente do ensaio', td.f.ta, '°C'], ['Temp. do óleo do ensaio', td.f.to, '°C']]).filter(x => x[1] !== '' && x[1] != null).map(x => x[0] + ': ' + fmt(x[1]) + (x[2] ? ' ' + x[2] : ''));
+  if (def.form.kind === 'grid') { const g = calcGrid(key, m, 0); if (g.ctx.t != null && def.form.cols.some(c => /75|20/.test(c.l))) fl.push('Correção a ' + fmt(g.ctx.t) + ' °C'); }
+  return { fields: fl, blocks, obs: td.obs || '', na: !!td.na };
+}
+function headInfo(m) {
+  const e = eqById(m.eq), d = EQ[e.tipo];
+  return [['Subestação', e.se], ['Equipamento', eqName(e) + ' — ' + d.n], ['Tipo de manutenção', d.mt[m.tipo] ? d.mt[m.tipo].n : m.tipo], ['Referência', d.ref], ['Data', dBR(m.date)], ['OS', m.os], ['Temp. ambiente', has(m.ta) ? fmt(m.ta) + ' °C' : ''], ['Temp. do óleo', has(m.to) ? fmt(m.to) + ' °C' : ''], ['Umidade relativa', has(m.ura) ? fmt(m.ura) + ' %' : ''], ['Desligado há', has(m.desl) ? fmt(m.desl) + ' h' : ''], ...(d.cont && (has(m.ci) || has(m.cf)) ? [['Contador inicial / final', [m.ci, m.cf].map(x => fmt(x)).join(' / ')]] : [])];
+}
+function eqInfo(e) {
+  const d = EQ[e.tipo];
+  return { f: d.f.filter(f => f.k !== 'se' && e[f.k] !== undefined && e[f.k] !== '').map(f => [f.l, fmt(e[f.k]) + (f.u ? ' ' + f.u : '')]), units: d.units ? { head: ['', ...d.uf.map(f => f.l + (f.u ? ' (' + f.u + ')' : ''))], rows: Array.from({ length: d.units }, (_, i) => [d.uL(i), ...d.uf.map(f => fmt((e.units[i] || {})[f.k]))]) } : null };
+}
+
+// ---------- PDF mínimo (Helvetica, WinAnsi, JPEG) ----------
+const PMAP = { 'Ω': 'ohm', '≤': '<=', '≥': '>=', '√': 'raiz', '–': '-', '—': '-', '−': '-', '“': '"', '”': '"', '‘': "'", '’': "'", '…': '...', '•': '-', '→': '->', '·': '·', '⚠': '!', '✓': 'ok', '✕': 'x', '÷': '/', '×': 'x', 'Δ': 'D' };
+const penc = s => String(s == null ? '' : s).replace(/[^\x00-\xff]/g, c => PMAP[c] != null ? PMAP[c] : '?').replace(/[\\()]/g, c => '\\' + c).replace(/[\r\n\t]/g, ' ');
+const cw = (ch, b) => { const n = '.,:;|!\'il1jtfI[]() '.includes(ch) ? 0.3 : 'mwMW@%'.includes(ch) ? 0.85 : /[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(ch) ? 0.68 : /[0-9]/.test(ch) ? 0.556 : 0.52; return b ? n * 1.06 : n; };
+class PDF {
+  constructor() { this.W = 595; this.H = 842; this.M = 34; this.pages = []; this.imgs = []; this.newPage(); }
+  newPage() { this.cur = []; this.pages.push(this.cur); this.y = this.H - this.M; }
+  ensure(h) { if (this.y - h < this.M + 16) { this.newPage(); return true; } return false; }
+  w(s, sz, b) { let t = 0; for (const ch of String(s)) t += cw(ch, b); return t * sz; }
+  fit(s, w, sz, b) { s = String(s ?? ''); if (this.w(s, sz, b) <= w) return s; while (s.length && this.w(s + '...', sz, b) > w) s = s.slice(0, -1); return s + '...'; }
+  wrap(s, w, sz, b) { const out = []; for (const para of String(s ?? '').split(/\n/)) { let line = ''; for (const word of para.split(/\s+/)) { const t = line ? line + ' ' + word : word; if (this.w(t, sz, b) > w && line) { out.push(line); line = word; } else line = t; } out.push(line); } return out; }
+  text(x, y, s, sz = 9, b = false, rgb = [0.08, 0.09, 0.1]) { this.cur.push(`BT /${b ? 'F2' : 'F1'} ${sz} Tf ${rgb.join(' ')} rg ${x.toFixed(2)} ${y.toFixed(2)} Td (${penc(s)}) Tj ET`); }
+  rect(x, y, w, h, fill, stroke) { if (fill) this.cur.push(`${fill.join(' ')} rg ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`); if (stroke) this.cur.push(`0.4 w ${stroke.join(' ')} RG ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`); }
+  para(s, sz = 9, b = false, gap = 3) { const lw = this.W - 2 * this.M; for (const l of this.wrap(s, lw, sz, b)) { this.ensure(sz + 3); this.y -= sz + 2; this.text(this.M, this.y, l, sz, b); } this.y -= gap; }
+  h(s, sz = 11, rgb = [0.08, 0.09, 0.1]) { this.ensure(sz + 30); this.y -= sz + 8; this.text(this.M, this.y, s, sz, true, rgb); this.y -= 4; }
+  table(head, rows, opt = {}) {
+    const full = this.W - 2 * this.M, n = head.length, sz = opt.sz || (n > 8 ? 6.5 : 7.5), rh = sz + 6;
+    let ws = opt.ws; if (!ws) { const lens = head.map((h, i) => Math.max(this.w(h, sz, true), ...rows.map(r => this.w(r[i] ?? '', sz)), 18)); const first = Math.min(lens[0], full * 0.32); const rest = lens.slice(1).map(x => Math.min(x, full * 0.4)); const sum = first + rest.reduce((a, b) => a + b, 0); ws = [first, ...rest].map(x => x / sum * full); }
+    const hdr = () => { this.rect(this.M, this.y - rh, full, rh, [0.91, 0.92, 0.93]); let x = this.M; head.forEach((h, i) => { this.text(x + 3, this.y - rh + 4, this.fit(h, ws[i] - 6, sz, true), sz, true); x += ws[i]; }); this.y -= rh; };
+    this.ensure(rh * 2 + 4); hdr();
+    rows.forEach((r, ri) => {
+      if (this.ensure(rh)) hdr();
+      if (ri % 2) this.rect(this.M, this.y - rh, full, rh, [0.975, 0.975, 0.98]);
+      let x = this.M; r.forEach((c, i) => { const s = String(c ?? ''); const col = /^Reprovado/.test(s) ? [0.78, 0.16, 0.16] : /^Atenção/.test(s) ? [0.7, 0.42, 0] : /^OK$/.test(s) ? [0.1, 0.5, 0.25] : [0.08, 0.09, 0.1]; const t = this.fit(s, ws[i] - 6, sz, i === 0); const right = opt.num && opt.num[i - 1] && i > 0; this.text(right ? x + ws[i] - 3 - this.w(t, sz) : x + 3, this.y - rh + 4, t, sz, i === 0 || col[0] !== 0.08, col); x += ws[i]; });
+      this.y -= rh;
+    });
+    this.cur.push(`0.4 w 0.8 0.81 0.83 RG ${this.M} ${this.y.toFixed(2)} m ${this.M + full} ${this.y.toFixed(2)} l S`);
+    this.y -= 6;
+  }
+  image(dataUrl, w, h, x, y) { const bin = atob(dataUrl.split(',')[1]); const i = this.imgs.push({ bin, w: this._iw, h: this._ih }) - 1; this.cur.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im${i} Do Q`); }
+  out(foot) {
+    this.pages.forEach((p, i) => { p.push(`0.4 w 0.8 0.81 0.83 RG ${this.M} 26 m ${this.W - this.M} 26 l S`); const s = foot + ' — página ' + (i + 1) + ' de ' + this.pages.length; p.push(`BT /F1 7 Tf 0.4 0.42 0.45 rg ${this.M} 16 Td (${penc(s)}) Tj ET`); });
+    const objs = []; const add = s => objs.push(s) ;
+    add('<< /Type /Catalog /Pages 2 0 R >>');
+    const ni = this.imgs.length, firstPage = 5 + ni;
+    add(`<< /Type /Pages /Count ${this.pages.length} /Kids [${this.pages.map((_, i) => (firstPage + i * 2) + ' 0 R').join(' ')}] >>`);
+    add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    this.imgs.forEach(im => add(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bin.length} >>\nstream\n${im.bin}\nendstream`));
+    const xo = ni ? `/XObject << ${this.imgs.map((_, i) => `/Im${i} ${5 + i} 0 R`).join(' ')} >>` : '';
+    this.pages.forEach((p, i) => { const c = p.join('\n'); add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.W} ${this.H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${xo} >> /Contents ${firstPage + i * 2 + 1} 0 R >>`); add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`); });
+    let s = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; const off = [];
+    objs.forEach((o, i) => { off.push(s.length); s += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xr = s.length; s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+    s += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+    const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u;
+  }
+}
+function buildPdf(m) {
+  const e = eqById(m.eq), d = EQ[e.tipo], p = new PDF(), full = p.W - 2 * p.M, ORG = [1, 0.36, 0.13];
+  p.rect(0, p.H - 74, p.W, 74, [0.09, 0.1, 0.11]); p.rect(0, p.H - 78, p.W, 4, ORG);
+  p.text(p.M, p.H - 34, 'RELATÓRIO DE MANUTENÇÃO PREVENTIVA', 15, true, [1, 1, 1]);
+  p.text(p.M, p.H - 54, `${d.n} · ${d.mt[m.tipo] ? d.mt[m.tipo].n : m.tipo} · SE ${e.se || '-'} · ${dBR(m.date)}`, 9.5, false, [0.85, 0.86, 0.88]);
+  p.y = p.H - 96;
+  const hi = headInfo(m).filter(x => x[1]); const half = Math.ceil(hi.length / 2);
+  p.table(['Dado', 'Valor', 'Dado', 'Valor'], Array.from({ length: half }, (_, i) => [hi[i][0], hi[i][1], (hi[i + half] || [])[0] || '', (hi[i + half] || [])[1] || '']), { ws: [full * 0.17, full * 0.33, full * 0.17, full * 0.33] });
+  const ei = eqInfo(e);
+  if (ei.f.length) { p.h('Dados do equipamento', 10); const h2 = Math.ceil(ei.f.length / 2); p.table(['Campo', 'Valor', 'Campo', 'Valor'], Array.from({ length: h2 }, (_, i) => [ei.f[i][0], ei.f[i][1], (ei.f[i + h2] || [])[0] || '', (ei.f[i + h2] || [])[1] || '']), { ws: [full * 0.2, full * 0.3, full * 0.2, full * 0.3] }); }
+  if (ei.units) p.table(ei.units.head, ei.units.rows);
+  p.h('Resumo dos ensaios', 10);
+  p.table(['#', 'Ensaio', 'Referência', 'Situação'], m.keys.map((k, i) => { const s = testStatus(m, k); return [String(i + 1), tName(k), T[base(k)].ref, s === 'bad' ? 'Reprovado' : s === 'warn' ? 'Atenção' : s === 'ok' ? 'OK' : ST[s][0]]; }), { ws: [full * 0.05, full * 0.45, full * 0.3, full * 0.2] });
+  m.keys.forEach((k, i) => {
+    const tb = testBlocks(m, k);
+    p.ensure(95); p.y -= 6; p.rect(p.M, p.y - 18, full, 18, [0.09, 0.1, 0.11]); p.text(p.M + 6, p.y - 12.5, `${i + 1}. ${tName(k)}`, 9.5, true, [1, 1, 1]); const st = ST[testStatus(m, k)][0]; p.text(p.M + full - 6 - p.w(st, 8, true), p.y - 12.5, st, 8, true, ORG); p.y -= 22;
+    if (tb.na) { p.para('Ensaio não realizado / não aplicável.' + (tb.obs ? ' ' + tb.obs : ''), 8.5); return; }
+    if (tb.fields.length) p.para(tb.fields.join('   ·   '), 8);
+    tb.blocks.forEach(b => { if (b.title) { p.ensure(30); p.y -= 10; p.text(p.M, p.y, b.title, 8.5, true); p.y -= 4; } if (b.rows.length) p.table(b.head, b.rows, { num: b.num }); else p.para('Sem dados registrados.', 8); });
+    if (tb.obs) p.para('Obs.: ' + tb.obs, 8);
+  });
+  p.h('Observações', 10); p.para(m.obs || '—', 9);
+  p.h('Parecer: ' + (m.par || 'não informado'), 11, m.par === 'Não liberado' ? [0.78, 0.16, 0.16] : m.par === 'Liberado' ? [0.1, 0.5, 0.25] : [0.7, 0.42, 0]);
+  if ((m.exec || []).some(x => x.n)) p.table(['Executante', 'Registro'], m.exec.filter(x => x.n).map(x => [x.n, x.r]), { ws: [full * 0.7, full * 0.3] });
+  const fotos = (e.fotos || []).map(f => Object.assign({ g: 'Identificação' }, f)).concat((m.fotos || []).map(f => Object.assign({ g: 'Manutenção' }, f)));
+  if (fotos.length) {
+    p.ensure(260); p.h('Fotos', 10); const cwid = (full - 12) / 2;
+    for (let i = 0; i < fotos.length; i += 2) {
+      const pair = fotos.slice(i, i + 2), hs = pair.map(f => Math.min(cwid * f.h / f.w, 230)); const hmax = Math.max(...hs) + 20;
+      p.ensure(hmax); pair.forEach((f, j) => { const w = hs[j] * f.w / f.h, x = p.M + j * (cwid + 12); p._iw = f.w; p._ih = f.h; p.image(f.d, w, hs[j], x, p.y - hs[j]); p.text(x, p.y - hs[j] - 10, p.fit(f.g + (f.cap ? ': ' + f.cap : ''), cwid, 7.5), 7.5); });
+      p.y -= hmax + 4;
+    }
+  }
+  return p.out(`Preventivas SE · ${eqName(e)} · gerado em ${dBR(today())}`);
+}
+
+// ---------- ODS (zip sem compressão) ----------
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    cen.push(new Uint8Array(c.buffer), name); off += 30 + name.length + data.length;
+  }
+  const csize = cen.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: 'application/vnd.oasis.opendocument.spreadsheet' });
+}
+const xe = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+function ods(sheets) {
+  const used = new Set();
+  const nm = s => { let n = String(s).replace(/[\[\]*?:\/\\']/g, ' ').slice(0, 31).trim() || 'Planilha'; let b = n, i = 2; while (used.has(n)) n = b.slice(0, 28) + ' ' + i++; used.add(n); return n; };
+  const cell = (v, bold) => { if (v && typeof v === 'object' && v.t != null) return v.t === '' ? '<table:table-cell/>' : `<table:table-cell office:value-type="string"${bold ? ' table:style-name="b"' : ''}><text:p>${xe(v.t)}</text:p></table:table-cell>`; if (v && typeof v === 'object' && v.d) return `<table:table-cell office:value-type="date" office:date-value="${xe(v.d)}" table:style-name="dt"><text:p>${xe(dBR(v.d))}</text:p></table:table-cell>`; if (typeof v === 'number' && isFinite(v)) return `<table:table-cell office:value-type="float" office:value="${v}"${bold ? ' table:style-name="b"' : ''}><text:p>${xe(fmt(v))}</text:p></table:table-cell>`; const s = String(v ?? ''); if (!s) return '<table:table-cell/>'; const n = /^-?\d+(,\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN; if (!isNaN(n)) return cell(n, bold); return `<table:table-cell office:value-type="string"${bold ? ' table:style-name="b"' : ''}><text:p>${xe(s)}</text:p></table:table-cell>`; };
+  const body = sheets.map(sh => `<table:table table:name="${xe(nm(sh.name))}"><table:table-column table:style-name="c1"/><table:table-column table:style-name="c2" table:number-columns-repeated="20"/>${sh.rows.map(r => `<table:table-row>${(r.cells || r).map(v => cell(v, r.bold)).join('')}</table:table-row>`).join('')}</table:table>`).join('');
+  const content = `<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.2"><office:automatic-styles><style:style style:name="c1" style:family="table-column"><style:table-column-properties style:column-width="5.5cm"/></style:style><style:style style:name="c2" style:family="table-column"><style:table-column-properties style:column-width="2.8cm"/></style:style><style:style style:name="b" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style><number:date-style style:name="N37"><number:day number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:year number:style="long"/></number:date-style><style:style style:name="dt" style:family="table-cell" style:data-style-name="N37"/></office:automatic-styles><office:body><office:spreadsheet>${body}</office:spreadsheet></office:body></office:document-content>`;
+  const manifest = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>`;
+  return zip([{ name: 'mimetype', data: 'application/vnd.oasis.opendocument.spreadsheet' }, { name: 'META-INF/manifest.xml', data: manifest }, { name: 'content.xml', data: content }]);
+}
+const B = r => ({ bold: true, cells: r });
+function odsManut(m) {
+  const e = eqById(m.eq), ei = eqInfo(e);
+  const resumo = [B(['RELATÓRIO DE MANUTENÇÃO PREVENTIVA']), [], ...headInfo(m), [], B(['Dados do equipamento']), ...ei.f, ...(ei.units ? [[], B(ei.units.head), ...ei.units.rows] : []), [], B(['#', 'Ensaio', 'Referência', 'Situação']), ...m.keys.map((k, i) => [i + 1, tName(k), T[base(k)].ref, ST[testStatus(m, k)][0]]), [], ['Observações', m.obs || ''], ['Parecer', m.par || ''], ...(m.exec || []).filter(x => x.n).map(x => ['Executante', x.n, x.r])];
+  const sheets = [{ name: 'Resumo', rows: resumo }];
+  m.keys.forEach((k, i) => { const tb = testBlocks(m, k); const rows = [B([tName(k)]), [T[base(k)].ref], ...tb.fields.map(f => [f])]; if (tb.na) rows.push(['Não realizado / não aplicável']); else tb.blocks.forEach(b => { if (b.title) rows.push([], B([b.title])); rows.push(B(b.head), ...b.rows); }); if (tb.obs) rows.push([], ['Obs.', tb.obs]); sheets.push({ name: (i + 1) + ' ' + T[base(k)].n, rows }); });
+  return ods(sheets);
+}
+function odsAll() {
+  const ms = S.manut.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const rows = [B(['Data', 'Subestação', 'Equipamento', 'Tipo', 'Manutenção', 'OS', 'Ensaios', 'Aprovados', 'Atenção', 'Reprovados', 'Pendentes', 'Parecer', 'Executantes'])].concat(ms.map(m => { const e = eqById(m.eq); const s = m.keys.map(k => testStatus(m, k)); const c = x => s.filter(y => y === x).length; return [dBR(m.date), e ? e.se : '', eqName(e), e ? EQ[e.tipo].s : '', e && EQ[e.tipo].mt[m.tipo] ? EQ[e.tipo].mt[m.tipo].n : m.tipo, m.os, s.length, c('ok'), c('warn'), c('bad'), c('pend') + c('part'), m.par, (m.exec || []).map(x => x.n).filter(Boolean).join(', ')]; }));
+  const eqs = [B(['Subestação', 'Tipo', 'Identificação', 'Nº Copel', 'Nº série', 'Fabricante', 'Última manutenção'])].concat(S.equip.map(e => { const last = S.manut.filter(m => m.eq === e.id).sort((a, b) => b.date.localeCompare(a.date))[0]; return [e.se, EQ[e.tipo].n, eqName(e), e.copel || (e.units || []).map(u => u.copel).filter(Boolean).join(' / '), e.serie || (e.units || []).map(u => u.serie).filter(Boolean).join(' / '), e.fab || (e.units || []).map(u => u.fab).filter(Boolean)[0] || '', last ? dBR(last.date) + ' (' + last.tipo + ')' : '']; }));
+  return ods([{ name: 'Manutenções', rows }, { name: 'Equipamentos', rows: eqs }]);
+}
+
+// ===== Ficha oficial: preenche a planilha modelo (.ods) da Copel =====
+const TPL = Object.assign({}, typeof TPL_EMBED !== 'undefined' ? TPL_EMBED : {});
+const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+async function unzipAll(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf); let e = u.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true), out = [];
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)), st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    let data = u.subarray(st, st + csize);
+    if (method !== 0) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    out.push({ name, data }); p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const NS = { t: 'urn:oasis:names:tc:opendocument:xmlns:table:1.0', o: 'urn:oasis:names:tc:opendocument:xmlns:office:1.0', x: 'urn:oasis:names:tc:opendocument:xmlns:text:1.0' };
+// expande repetições para isolar a célula (linha r, coluna c, base 0)
+function cellAt(table, r, c) {
+  const rows = [...table.getElementsByTagNameNS(NS.t, 'table-row')];
+  let idx = 0, row = null;
+  for (const rw of rows) {
+    const rep = +(rw.getAttributeNS(NS.t, 'number-rows-repeated') || 1);
+    if (r < idx + rep) {
+      if (rep > 1) { const before = r - idx, after = rep - before - 1; rw.removeAttributeNS(NS.t, 'number-rows-repeated'); if (before > 0) { const b = rw.cloneNode(true); if (before > 1) b.setAttributeNS(NS.t, 'table:number-rows-repeated', before); rw.parentNode.insertBefore(b, rw); } if (after > 0) { const a = rw.cloneNode(true); if (after > 1) a.setAttributeNS(NS.t, 'table:number-rows-repeated', after); rw.parentNode.insertBefore(a, rw.nextSibling); } }
+      row = rw; break;
+    }
+    idx += rep;
+  }
+  if (!row) return null;
+  let ci = 0;
+  for (const cell of [...row.children]) {
+    if (cell.localName !== 'table-cell' && cell.localName !== 'covered-table-cell') continue;
+    const rep = +(cell.getAttributeNS(NS.t, 'number-columns-repeated') || 1);
+    if (c < ci + rep) {
+      if (rep > 1) { const before = c - ci, after = rep - before - 1; cell.removeAttributeNS(NS.t, 'number-columns-repeated'); if (before > 0) { const b = cell.cloneNode(true); if (before > 1) b.setAttributeNS(NS.t, 'table:number-columns-repeated', before); row.insertBefore(b, cell); } if (after > 0) { const a = cell.cloneNode(true); if (after > 1) a.setAttributeNS(NS.t, 'table:number-columns-repeated', after); row.insertBefore(a, cell.nextSibling); } }
+      return cell;
+    }
+    ci += rep;
+  }
+  return null;
+}
+const A1 = ref => { const m = ref.match(/^([A-Z]+)(\d+)$/); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [+m[2] - 1, c - 1]; };
+function setCell(table, ref, v) {
+  if (v === '' || v == null || (typeof v === 'number' && !isFinite(v))) return;
+  const [r, c] = A1(ref), cell = cellAt(table, r, c); if (!cell) return;
+  for (const a of ['formula', 'value-type', 'value', 'date-value', 'string-value', 'boolean-value', 'time-value']) { cell.removeAttributeNS(NS.t, a); cell.removeAttributeNS(NS.o, a); }
+  cell.removeAttribute('calcext:value-type');
+  while (cell.firstChild) cell.removeChild(cell.firstChild);
+  const doc = cell.ownerDocument, p = doc.createElementNS(NS.x, 'text:p');
+  if (typeof v === 'number') { cell.setAttributeNS(NS.o, 'office:value-type', 'float'); cell.setAttributeNS(NS.o, 'office:value', String(v)); p.textContent = fmt(v); }
+  else if (typeof v === 'object' && v.d) { cell.setAttributeNS(NS.o, 'office:value-type', 'date'); cell.setAttributeNS(NS.o, 'office:date-value', v.d); p.textContent = dBR(v.d); }
+  else { cell.setAttributeNS(NS.o, 'office:value-type', 'string'); p.textContent = String(v); }
+  cell.appendChild(p);
+}
+async function fillTemplate(key, fill) {
+  const tpl = TPL[key]; if (!tpl) throw new Error('modelo ' + key + ' não carregado');
+  const u = b64u8(tpl), files = await unzipAll(u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength));
+  const ce = files.find(f => f.name === 'content.xml'), doc = new DOMParser().parseFromString(new TextDecoder().decode(ce.data), 'application/xml');
+  const tables = Object.fromEntries([...doc.getElementsByTagNameNS(NS.t, 'table')].map(t => [t.getAttributeNS(NS.t, 'name'), t]));
+  fill((sheet, ref, v) => tables[sheet] && setCell(tables[sheet], ref, v));
+  ce.data = new TextEncoder().encode(new XMLSerializer().serializeToString(doc));
+  const order = files.filter(f => f.name === 'mimetype').concat(files.filter(f => f.name !== 'mimetype' && !/^Thumbnails\//.test(f.name)));
+  const man = order.find(f => f.name === 'META-INF/manifest.xml'); if (man) man.data = new TextEncoder().encode(new TextDecoder().decode(man.data).replace(/<manifest:file-entry[^>]*Thumbnails[^>]*\/>/g, ''));
+  return zip(order);
+}
+// valores calculados de um ensaio (linhas por unidade)
+const gridVals = (m, key, ui) => { const td = m.tests[key]; if (!td || td.na) return null; const g = calcGrid(key, m, ui); return { g, rows: Object.fromEntries(g.out.map(o => [o.row.k, o])) }; };
+const pickKey = (m, b) => m.keys.find(k => k === b + '@depois') || m.keys.find(k => k === b) || m.keys.find(k => k === b + '@antes');
+const nv = v => v === '' || v == null ? '' : typeof v === 'number' ? v : (isNaN(+String(v).replace(',', '.')) ? v : +String(v).replace(',', '.'));
+async function fichaREG(m) {
+  const e = eqById(m.eq), S1 = 'Plan1';
+  return fillTemplate('REG', set => {
+    set(S1, 'N1', { d: m.date }); set(S1, 'N2', m.os); set(S1, 'E4', e.se); set(S1, 'L4', e.cod || e.local || '');
+    const tm = { R: 'D5', P: 'H5', A: 'N5', RES: 'N5', E: 'N5', O: 'N5' }[m.tipo];
+    if (m.tipo === 'G') { set(S1, m.keys.some(k => /@depois$/.test(k) && m.tests[k] && !m.tests[k].na) ? 'L5' : 'J5', 'X'); } else if (tm === 'N5') set(S1, 'N5', EQ.REG.mt[m.tipo].n); else if (tm) set(S1, tm, 'X');
+    (e.units || []).slice(0, 3).forEach((u, i) => { const r = 8 + i; set(S1, 'C' + r, u.fab); set(S1, 'F' + r, u.tp || u.tipo); set(S1, 'H' + r, nv(u.kv)); set(S1, 'I' + r, nv(u.kva)); set(S1, 'J' + r, u.serie); set(S1, 'M' + r, u.copel); });
+    // megger
+    const km = pickKey(m, 'megger_reg'); const gm = km && gridVals(m, km, 0);
+    if (gm) { const f = m.tests[km].f || {}; set(S1, 'H15', nv(has(f.desl) ? f.desl : m.desl)); set(S1, 'N15', String(f.inst || '').replace(/^95-/, '')); [0, 1, 2].forEach(i => { const o = gm.rows['u' + i]; if (!o || !o.has) return; const r = 18 + i; set(S1, 'F' + r, nv(o.r.mo)); set(S1, 'H' + r, nv(has(f.ta) ? f.ta : m.ta)); set(S1, 'J' + r, nv(has(f.to) ? f.to : m.to)); set(S1, 'L' + r, nv(m.ura)); set(S1, 'N' + r, o.r.r75); }); }
+    // FP
+    const kf = pickKey(m, 'fp_reg'); const gf = kf && gridVals(m, kf, 0);
+    if (gf) { const f = m.tests[kf].f || {}; set(S1, 'E23', nv(has(f.ta) ? f.ta : m.ta)); set(S1, 'J23', nv(has(f.to) ? f.to : m.to)); set(S1, 'N23', nv(m.ura)); [0, 1, 2].forEach(i => { const o = gf.rows['u' + i]; if (!o || !o.has) return; const fpm = has(o.r.mva) && has(o.r.mw) && o.r.mva ? o.r.mw / o.r.mva * 100 : nv(o.r.fpm); set(S1, 'L' + (26 + i), fpm); set(S1, 'N' + (26 + i), o.r.fp20); }); }
+    // resistência derivação + relação
+    const ko = pickKey(m, 'ohm_deriv_reg'), kr = pickKey(m, 'rt_reg'), ke = pickKey(m, 'ohm_exc_reg');
+    const fo = (ko && m.tests[ko] && m.tests[ko].f) || {};
+    if (fo.inst) set(S1, 'F32', String(fo.inst).replace(/^95-/, '')); if (has(fo.rcab)) set(S1, 'N31', fo.rcab);
+    const kr_f = (kr && m.tests[kr] && m.tests[kr].f) || {}; if (kr_f.inst) set(S1, 'M32', String(kr_f.inst).replace(/^95-/, ''));
+    const COLS = [['D', 'E', 'F', 'G', 'F'], ['H', 'I', 'J', 'K', 'J'], ['L', 'M', 'N', 'O', 'N']];
+    for (let i = 0; i < 3; i++) {
+      const [cm, cc, c75, crt, ch] = COLS[i];
+      const go = ko && gridVals(m, ko, i), gr = kr && gridVals(m, kr, i);
+      const t = go ? go.g.ctx : null; const f = (ko && m.tests[ko] && m.tests[ko].f) || {};
+      if (go || gr) { set(S1, ch + '34', nv(has(f.desl) ? f.desl : m.desl)); set(S1, ch + '35', nv(has(f.ta) ? f.ta : m.ta)); set(S1, ch + '36', nv(has(f.to) ? f.to : m.to)); }
+      TAPS.forEach((tap, j) => { const r = 41 + j; const o = go && go.rows[tap]; if (o && o.has) { set(S1, cm + r, nv(o.r.rm)); set(S1, cc + r, o.r.rc); set(S1, c75 + r, o.r.r75); } const q = gr && gr.rows[tap]; if (q && q.has) set(S1, crt + r, nv(q.r.med)); });
+      const ge = ke && gridVals(m, ke, 0), oe = ge && ge.rows['u' + i]; if (oe && oe.has) { set(S1, cm + '65', nv(oe.r.rm)); set(S1, cc + '65', oe.r.rc); set(S1, c75 + '65', oe.r.r75); }
+    }
+    // TP/TC
+    const kt = pickKey(m, 'rt_tptc_reg'), gt = kt && gridVals(m, kt, 0);
+    if (gt) [0, 1, 2].forEach(i => { const r = 70 + i; [['tp1', 'D', 'F'], ['tp2', 'H', 'J'], ['tc', 'L', 'N']].forEach(([k, cp, cm]) => { const o = gt.rows['u' + i + k]; if (o && o.has) { set(S1, cp + r, nv(o.r.pl)); set(S1, cm + r, nv(o.r.me)); } }); });
+    // observações: o que não cabe na ficha
+    const L = [];
+    const kg = pickKey(m, 'rig_oleo'), gg = kg && gridVals(m, kg, 0); if (gg) { const s = Object.values(gg.rows).filter(o => o.has && o.r.med != null).map(o => o.row.l + ' ' + fmt(o.r.med, 1) + ' kV').join('; '); if (s) L.push('Rigidez dielétrica (D-877): ' + s + '.'); }
+    const kc = pickKey(m, 'colar_reg'), gc = kc && gridVals(m, kc, 0); if (gc) { const s = Object.values(gc.rows).filter(o => o.has).map(o => o.row.l + ' S ' + fmt(o.r.s) + ' / L ' + fmt(o.r.l) + ' / SL ' + fmt(o.r.sl) + ' mW').join('; '); if (s) L.push('Colar quente: ' + s + '.'); }
+    if (m.tipo === 'G') { const ka = m.keys.find(k => k === 'megger_reg@antes'), ga = ka && gridVals(m, ka, 0); if (ga) { const s = Object.values(ga.rows).filter(o => o.has).map(o => o.row.l + ' ' + fmt(o.r.r75, 1) + ' MΩ').join('; '); if (s) L.push('Megger antes da abertura (75 °C): ' + s + '.'); } }
+    for (const k of m.keys) { const def = T[base(k)]; if (def.form.kind !== 'check' || !m.tests[k] || m.tests[k].na) continue; const td = m.tests[k], ab = []; (td.u || []).forEach((uu, ui) => Object.entries(uu || {}).forEach(([ik, v]) => { if (def.form.bad.includes(v)) ab.push((def.form.units ? 'REG ' + (ui + 1) + ' ' : '') + (def.form.items.find(x => x[0] === ik) || [, ik])[1]); })); L.push(tName(k) + ': ' + (ab.length ? 'anormalidades — ' + ab.join('; ') : 'sem anormalidades') + '.'); }
+    if (has(m.ci) || has(m.cf)) L.push('Contador de operações: ' + fmt(m.ci) + ' → ' + fmt(m.cf) + '.');
+    for (const k of m.keys) { const td = m.tests[k]; if (td && td.obs) L.push(tName(k) + ': ' + td.obs); }
+    if (m.obs) L.push(m.obs);
+    const lines = []; L.join('\n').split('\n').forEach(par => { let line = ''; par.split(' ').forEach(w => { if ((line + ' ' + w).length > 115) { lines.push(line); line = w; } else line = line ? line + ' ' + w : w; }); lines.push(line); });
+    lines.slice(0, 12).forEach((l, i) => set(S1, 'B' + (75 + i), l)); if (lines.length > 12) set(S1, 'B86', lines.slice(11).join(' ').slice(0, 230) + ' (continua no relatório do app)');
+    // rodapé
+    const tf = { R: 'E89', P: 'H89', G: 'K89' }[m.tipo]; if (tf) set(S1, tf, 'X'); else set(S1, 'M89', EQ.REG.mt[m.tipo] ? EQ.REG.mt[m.tipo].n : m.tipo);
+    const pr = { 'Liberado': 'E91', 'Liberado com restrições': 'K91', 'Não liberado': 'O91' }[m.par]; if (pr) set(S1, pr, 'X');
+    (m.exec || []).filter(x => x.n).slice(0, 3).forEach((x, i) => { set(S1, 'D' + (94 + i), x.n); set(S1, 'M' + (94 + i), nv(x.r)); });
+  });
+}
+const FICHAS = { REG: fichaREG };
+
+}
+</script>
+</body>
+</html>
