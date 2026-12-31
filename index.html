@@ -145,7 +145,7 @@ tr.st-ok>th{box-shadow:inset 4px 0 var(--ok)}tr.st-warn>th{box-shadow:inset 4px 
 </style>
 <script>
 {
-const APPV = '0.3 (jan/2027)';
+const APPV = '0.4 (jan/2027)';
 const PUBLIC = true;
 // ===== Definições: equipamentos, tipos de manutenção, ensaios, critérios =====
 // Tabelas de correção extraídas das fichas Copel (aba de correção / t_cor)
@@ -927,7 +927,7 @@ V.manut = p => {
     <section class="box"><h3>Parecer</h3><div class="seg">${['Liberado', 'Liberado com restrições', 'Não liberado'].map(v => `<button class="${m.par === v ? 'on' : ''}" data-a="par" data-v="${v}">${v}</button>`).join('')}</div>
       <h3 style="margin-top:16px">Executantes</h3>${(m.exec || []).map((x, i) => `<div class="exrow">${fieldHtml(F('n', 'Nome'), x.n, 'm', 'exec.' + i + '.n')}${fieldHtml(F('r', 'Registro'), x.r, 'm', 'exec.' + i + '.r')}<button class="mini" data-a="delEx" data-i="${i}">×</button></div>`).join('')}
       <button class="btn ghost" data-a="addEx">+ Executante</button>${ex.length && !(m.exec || []).length ? `<button class="btn ghost" data-a="lastEx">Usar equipe da última vez (${ex.map(x => esc(x.n.split(' ')[0])).join(', ')})</button>` : ''}</section>
-    <div class="actions"><button class="btn" data-a="pdf">Gerar PDF</button><button class="btn" data-a="ods">Exportar .ods</button>${FICHAS[e.tipo] ? `<button class="btn${TPL[e.tipo] ? '' : ' ghost'}" data-a="ficha">Ficha oficial ${esc(e.tipo)} (.ods)</button>` : ''}</div>
+    <div class="actions"><button class="btn" data-a="pdf">Gerar PDF</button><button class="btn" data-a="ods">Exportar .ods</button>${FICHAS[e.tipo] ? `<button class="btn${TPL[tplKey(e)] ? '' : ' ghost'}" data-a="ficha">Ficha oficial ${esc(e.tipo)} (.ods)</button>` : ''}</div>
     <button class="btn danger ghost" data-a="delM">Excluir manutenção</button>`];
 };
 
@@ -1086,7 +1086,7 @@ document.addEventListener('click', async ev => {
     case 'delPh': { const o = el.dataset.o, obj = objOf(o); ask('Excluir esta foto?', 'Excluir', () => { obj.fotos.splice(+el.dataset.i, 1); save(storeOf(o), obj, true); render(); }); break; }
     case 'viewPh': { const p = objOf(el.dataset.o).fotos[+el.dataset.i]; sheet(`<img class="big" src="${p.d}" alt=""><p>${esc(p.cap || '')}</p>`); break; }
     case 'pdf': { const pend = S.cur.keys.filter(k => ['pend', 'part'].includes(testStatus(S.cur, k))); if (pend.length || !S.cur.par) { sheet(`<h2>Antes de gerar o PDF</h2>${pend.length ? `<p>${pend.length} ensaio(s) ainda ${pend.length > 1 ? 'estão' : 'está'} pendente(s) ou incompleto(s):</p><ul>${pend.map(k => `<li>${esc(tName(k))} — ${ST[testStatus(S.cur, k)][0]}</li>`).join('')}</ul><p class="hint">Se algum não foi feito, abra e marque “Ensaio não realizado”.</p>` : ''}${!S.cur.par ? '<p>O <b>parecer</b> ainda não foi escolhido.</p>' : ''}<div class="row"><button class="btn ghost" data-a="closeSheet">Voltar e completar</button><button class="btn" data-a="pdfGo">Gerar mesmo assim</button></div>`); break; } rememberExec(); await saveFile(fileBase(S.cur) + '.pdf', new Blob([buildPdf(S.cur)], { type: 'application/pdf' })); break; }
-    case 'ficha': { const e = eqById(S.cur.eq); if (!TPL[e.tipo]) { toast('Modelo da ficha não carregado: importe o conteúdo técnico em Dados'); break; } rememberExec(); try { await saveFile('Ficha_' + fileBase(S.cur) + '.ods', await FICHAS[e.tipo](S.cur)); } catch (err) { toast('Erro ao gerar a ficha: ' + err.message); } break; }
+    case 'ficha': { const e = eqById(S.cur.eq); if (!TPL[tplKey(e)]) { toast('Modelo da ficha não carregado: importe o conteúdo técnico em Dados'); break; } rememberExec(); try { await saveFile('Ficha_' + fileBase(S.cur) + '.ods', await FICHAS[e.tipo](S.cur)); } catch (err) { toast('Erro ao gerar a ficha: ' + err.message); } break; }
     case 'ods': rememberExec(); await saveFile(fileBase(S.cur) + '.ods', odsManut(S.cur)); break;
     case 'odsAll': await saveFile('Preventivas_SE_' + today() + '.ods', odsAll()); break;
     case 'bkp': { const name = 'Backup_Preventivas_SE_' + today() + '.json', blob = new Blob([JSON.stringify({ app: 'preventivas-se', v: 2, equip: S.equip, manut: S.manut, cfg: S.cfg, plan: S.plan })], { type: 'application/json' }); const okk = await shareOrSave(name, blob); if (okk) { S.cfg.lastBkp = Date.now(); save('cfg', S.cfg, true); render(); } break; }
@@ -1575,7 +1575,161 @@ async function fichaREG(m) {
     (m.exec || []).filter(x => x.n).slice(0, 3).forEach((x, i) => { set(S1, 'D' + (94 + i), x.n); set(S1, 'M' + (94 + i), nv(x.r)); });
   });
 }
-const FICHAS = { REG: fichaREG };
+
+
+// ---------- auxiliares comuns ----------
+const fOf = (m, k) => (k && m.tests[k] && m.tests[k].f) || {};
+const tA = (m, f) => nv(has(f.ta) ? f.ta : m.ta), tO = (m, f) => nv(has(f.to) ? f.to : m.to);
+const n95 = v => String(v || '').replace(/^95-/, '');
+const gv = (m, b, ui = 0) => { const k = pickKey(m, b); const g = k && gridVals(m, k, ui); return g ? Object.assign(g, { k, f: fOf(m, k) }) : null; };
+const ro = (g, rk) => { const o = g && g.rows[rk]; return o && o.has ? o.r : null; };
+const fpOf = r => has(r.mva) && has(r.mw) && r.mva ? r.mw / r.mva * 100 : (has(r.f60) ? nv(r.f60) : '');
+function wrapL(L, w) { const out = []; L.join('\n').split('\n').forEach(par => { let line = ''; par.split(' ').forEach(x => { if ((line + ' ' + x).length > w) { out.push(line); line = x; } else line = line ? line + ' ' + x : x; }); out.push(line); }); return out; }
+// observações: anomalias dos checklists, obs dos ensaios e geral (+ linhas extras)
+function obsLines(m, extra, skip = []) {
+  const L = extra.slice();
+  for (const k of m.keys) { const def = T[base(k)]; if (skip.includes(base(k)) || def.form.kind !== 'check' || !m.tests[k] || m.tests[k].na) continue; const td = m.tests[k], ab = []; const eqx = eqById(m.eq); (td.u || []).forEach((uu, ui) => Object.entries(uu || {}).forEach(([ik, v]) => { if (def.form.bad.includes(v)) ab.push((def.form.units ? unitLabels(eqx)[ui] + ' ' : '') + (def.form.items.find(x => x[0] === ik) || [, ik])[1]); })); L.push(tName(k) + ': ' + (ab.length ? 'anormalidades — ' + ab.join('; ') : 'sem anormalidades') + '.'); }
+  if (has(m.ci) || has(m.cf)) L.push('Contador de operações: ' + fmt(m.ci) + ' → ' + fmt(m.cf) + '.');
+  for (const k of m.keys) { const td = m.tests[k]; if (td && td.obs) L.push(tName(k) + ': ' + td.obs); }
+  if (m.obs) L.push(m.obs);
+  return L;
+}
+function putObs(set, sh, L, col, rows, w) { const lines = wrapL(L, w); const n = rows.length; lines.slice(0, n).forEach((l, i) => set(sh, col + rows[i], l)); if (lines.length > n) set(sh, col + rows[n - 1], (lines.slice(n - 1).join(' ')).slice(0, w * 2) + ' (continua no relatório do app)'); }
+const rng = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+function rodape(set, sh, m, eqT, r1, r2, ex, map) {
+  const c = map[m.tipo]; if (c) set(sh, c + r1, 'X'); else set(sh, 'M' + r1, EQ[eqT].mt[m.tipo] ? EQ[eqT].mt[m.tipo].n : m.tipo);
+  const pr = { 'Liberado': 'E', 'Liberado com restrições': 'K', 'Não liberado': 'O' }[m.par]; if (pr) set(sh, pr + r2, 'X');
+  (m.exec || []).filter(x => x.n).slice(0, 3).forEach((x, i) => { set(sh, 'D' + (ex + i), x.n); set(sh, 'M' + (ex + i), nv(x.r)); });
+}
+const rigTxt = m => { const g = gv(m, 'rig_oleo'); if (!g) return null; const s = Object.values(g.rows).filter(o => o.has && o.r.med != null).map(o => o.row.l + ' ' + fmt(o.r.med, 1) + ' kV').join('; '); return s ? 'Rigidez dielétrica do óleo (D-877): ' + s + '.' : null; };
+
+// ---------- RELIGADOR ----------
+async function fichaADR(m) {
+  const e = eqById(m.eq), S1 = 'Plan1';
+  return fillTemplate('ADR', set => {
+    set(S1, 'N1', { d: m.date }); set(S1, 'N2', m.os);
+    set(S1, 'C4', e.serie); set(S1, 'H4', String(e.copel || '').replace(/^052R-/, '')); set(S1, 'K4', e.local || e.se); set(S1, 'M4', e.circ);
+    set(S1, 'C5', e.fab); set(S1, 'H5', e.tp || e.mod); set(S1, 'M5', nv(e.kv));
+    set(S1, 'E6', nv(e.inom)); set(S1, 'J6', nv(e.icc)); set(S1, 'M6', nv(e.nbi));
+    set(S1, 'E7', EQ.ADR.mt[m.tipo] ? EQ.ADR.mt[m.tipo].n.replace(/ \(.*\)$/, '').replace(/ (eletromecânica|elétrica|mecânica)$/, '') : m.tipo); set(S1, 'J7', nv(m.ta)); set(S1, 'N7', nv(m.ura));
+    set(S1, 'H8', nv(m.ci)); set(S1, 'M8', nv(m.cf));
+    const gm = gv(m, 'megger_adr');
+    if (gm) { set(S1, 'G11', n95(gm.f.inst)); set(S1, 'N11', nv(has(gm.f.kv) ? gm.f.kv : 2.5)); [1, 2, 3].forEach(p => { const r = ro(gm, 'p' + p); if (r) { set(S1, 'F' + (12 + p), nv(r.ab)); set(S1, 'K' + (12 + p), nv(r.fe)); } }); }
+    const gc = gv(m, 'contato_adr');
+    if (gc) { set(S1, 'G18', n95(gc.f.inst)); [1, 2, 3].forEach(p => { const r = ro(gc, 'p' + p); if (r) { set(S1, 'D' + (19 + p), nv(r.l1)); set(S1, 'G' + (19 + p), nv(r.l2)); set(S1, 'J' + (19 + p), nv(r.l3)); set(S1, 'M' + (19 + p), r.med); } }); }
+    const L = []; const rg = rigTxt(m); if (rg) L.push(rg);
+    const o = obsLines(m, L); const i = o.findIndex(x => /^Contador de opera/.test(x)); if (i >= 0) o.splice(i, 1);
+    putObs(set, S1, o, 'B', rng(24, 39), 115);
+    rodape(set, S1, m, 'ADR', 41, 43, 46, { R: 'E', P: 'H', G: 'K', L: 'K', M: 'K' });
+  });
+}
+
+// ---------- TRANSFORMADOR 34,5 kV ----------
+async function fichaTFV(m) {
+  const e = eqById(m.eq), S = 'verso';
+  return fillTemplate('TFV', set => {
+    set(S, 'N1', { d: m.date }); set(S, 'N3', m.os);
+    set(S, 'C6', e.serie); set(S, 'H6', String(e.copel || '').replace(/^102-/, '')); set(S, 'K6', e.se); set(S, 'M6', e.circ);
+    const L = [];
+    const gf = gv(m, 'fp_tf');
+    if (gf) { set(S, 'G10', tA(m, gf.f)); set(S, 'N10', nv(m.ura)); set(S, 'G11', tO(m, gf.f)); set(S, 'M11', n95(gf.f.inst)); const s = []; ['ch', 'chx', 'cx'].forEach((k, i) => { const r = ro(gf, k); if (r) { set(S, 'J' + (15 + i), fpOf(r)); if (r.fp20 != null) s.push(k.toUpperCase() + ' ' + fmt(r.fp20, 3) + '%'); } }); if (s.length) L.push('FP do isolamento corrigido a 20 °C: ' + s.join('; ') + '.'); }
+    const gi = gv(m, 'iexc_tf');
+    if (gi) ['H1', 'H2', 'H3'].forEach((h, i) => { const r = ro(gi, h); if (r) { set(S, 'B' + (23 + i), gi.f.tap || ''); set(S, 'I' + (23 + i), nv(r.kv)); set(S, 'N' + (23 + i), nv(r.ma)); } });
+    const gm = gv(m, 'megger_tf');
+    if (gm) { const t = gm.g.ctx.t; set(S, 'G31', tA(m, gm.f)); set(S, 'N31', nv(m.ura)); set(S, 'G32', tO(m, gm.f)); set(S, 'L32', nv(has(gm.f.desl) ? gm.f.desl : m.desl)); set(S, 'N34', n95(gm.f.inst)); ['rh', 'rhx', 'rx'].forEach((k, i) => { const r = ro(gm, k); if (!r) return; const R = 38 + i; set(S, 'I' + R, nv(r.m1)); set(S, 'K' + R, nv(r.m10)); set(S, 'M' + R, r.ip); set(S, 'N' + R, r.r75); set(S, 'O' + R, has(r.m10) && t != null ? r.m10 * K.mg(t) : ''); }); }
+    const gr = gv(m, 'rt_tf');
+    if (gr) { set(S, 'K44', n95(gr.f.inst)); let mx = null; gr.g.out.slice(0, 5).forEach((o, i) => { const r = o.r, R = 48 + i; if (!o.has) return; set(S, 'D' + R, o.row.v); set(S, 'F' + R, nv(e.vsec || 13800)); set(S, 'H' + R, r.rc); [['a', 'J', 'K'], ['b', 'L', 'M'], ['cc', 'N', 'O']].forEach(([k, cm, ce]) => { if (has(r[k])) { const er = (r[k] - r.rc) / r.rc * 100; set(S, cm + R, nv(r[k])); set(S, ce + R, er); if (!mx || Math.abs(er) > Math.abs(mx.er)) mx = { er, i, v: r[k], rc: r.rc, row: o.row }; } }); });
+      if (mx) { set(S, 'D55', mx.i + 1); set(S, 'F55', fmt(mx.row.v / 1000, 2) + ' / ' + fmt((e.vsec || 13800) / 1000, 2)); set(S, 'J55', +mx.rc.toFixed(4)); set(S, 'L55', mx.v); set(S, 'N55', +mx.er.toFixed(2)); }
+      const gp = gr.f.grp; if (gp) { const c = { Yd1: 'F58', Yd7: 'H58', Yd11: 'J58' }[gp]; if (c) set(S, c, 'X'); else set(S, 'L58', gp); } }
+    const go = gv(m, 'ohm_tf');
+    if (go) { const t = go.g.ctx.t; set(S, 'E63', tA(m, go.f)); set(S, 'J63', tO(m, go.f)); set(S, 'N63', n95(go.f.inst)); const mc = { Wheatstone: 'E65', Kelvin: 'G65', 'Queda de tensão': 'J65' }[go.f.met || 'Kelvin']; if (mc) set(S, mc, 'X');
+      go.g.out.forEach(o => { if (!o.has) return; const R = o.row.k === 'bt' ? 76 : 68 + +o.row.k.slice(1); [['a', 'C', 'E'], ['b', 'G', 'I'], ['cc', 'K', 'M']].forEach(([k, cm, c7]) => { if (has(o.r[k])) { set(S, cm + R, nv(o.r[k])); set(S, c7 + R, t != null ? o.r[k] * K.cu(t) : ''); } }); });
+      if (t != null) { set(S, 'O71', t); set(S, 'O76', t); } if (has(go.f.der)) L.push('Resistência ôhmica medida na derivação ' + go.f.der + '.'); }
+    const gt = gv(m, 'tc_tf');
+    if (gt) gt.g.out.slice(0, 5).forEach((o, i) => { if (!o.has) return; set(S, 'C' + (79 + i), o.r.pl); set(S, 'D' + (79 + i), nv(o.r.re)); set(S, 'F' + (79 + i), nv(o.r.res)); });
+    const gfi = gv(m, 'fiacao_tf');
+    if (gfi) gfi.g.out.slice(0, 8).forEach((o, i) => { set(S, 'B' + (86 + i), o.row.l); if (o.has) set(S, 'D' + (86 + i), nv(o.r.mo)); });
+    const gb = gv(m, 'buchas_tf'); if (gb) { const s = gb.g.out.filter(o => o.has).map(o => o.row.l + ' ' + [has(o.r.cm) ? fmt(o.r.cm) + ' mVA' : '', has(o.r.cw) ? fmt(o.r.cw) + ' mW' : ''].filter(Boolean).join('/')).join('; '); if (s) L.push('Buchas (colar quente): ' + s + '.'); }
+    const gmt = gv(m, 'megger_tc'); if (gmt) { const s = gmt.g.out.filter(o => o.has).map(o => o.row.l.replace(/ \(.*/, '') + ' S→M ' + (o.r.sm || '—')).join('; '); if (s) L.push('Megger TCs (MΩ): ' + s + '.'); }
+    const rg = rigTxt(m); if (rg) L.push(rg);
+    putObs(set, S, obsLines(m, L), 'J', rng(78, 93), 38);
+    rodape(set, S, m, 'TFV', 96, 98, 101, { R: 'E' });
+  });
+}
+
+// ---------- REATOR DE ATERRAMENTO ----------
+async function fichaRTA(m) {
+  const e = eqById(m.eq), F = 'frente', V = 'verso';
+  return fillTemplate('RTA', set => {
+    set(F, 'N1', { d: m.date }); set(F, 'N3', m.os);
+    set(F, 'C5', e.serie); set(F, 'H5', String(e.copel || '').replace(/^103-/, '')); set(F, 'K5', e.local || e.se); set(F, 'N5', e.circ);
+    set(F, 'D8', e.fab); set(F, 'I8', e.tp); set(F, 'M8', nv(e.kva)); set(F, 'D9', nv(e.kv)); set(F, 'K9', nv(e.tmax)); set(F, 'M9', nv(e.imax)); set(F, 'D10', nv(e.z0)); set(F, 'K10', e.norma);
+    const L = [];
+    // visual
+    const kv = pickKey(m, 'vis_rta'), tv = kv && m.tests[kv] && !m.tests[kv].na && ((m.tests[kv].u || [])[0] || {});
+    if (tv) { const mk = (it, okC, badC) => { const v = tv[it]; if (v === 'Bom' && okC) set(F, okC, 'X'); if (v === 'Ruim' && badC) set(F, badC, 'X'); };
+      mk('niv', 'F27', null); mk('ved', 'L27', 'N27'); mk('atq', 'D29', 'F29'); mk('sil', 'L29', 'N29'); mk('atn', 'D31', 'F31'); mk('buc', 'L31', 'N31'); mk('fia', 'D33', 'H33'); mk('cor', 'N33', 'L33'); }
+    const kf = pickKey(m, 'func_rta'), tf = kf && m.tests[kf] && !m.tests[kf].na && ((m.tests[kf].u || [])[0] || {});
+    if (tf) [['bha', 36, 'L'], ['bhd', 37, 'L'], ['nmx', 38, 'L'], ['nmn', 39, 'L'], ['tta', 36, 'R'], ['ttd', 37, 'R'], ['vaa', 38, 'R'], ['vad', 39, 'R']].forEach(([it, r, s]) => { const v = tf[it]; if (v === 'Sim') set(F, (s === 'L' ? 'G' : 'N') + r, 'X'); if (v === 'Não') set(F, (s === 'L' ? 'H' : 'O') + r, 'X'); });
+    // megger
+    const gm = gv(m, 'megger_rta');
+    if (gm) { set(F, 'G43', tA(m, gm.f)); set(F, 'N43', nv(m.ura)); set(F, 'G44', tO(m, gm.f)); set(F, 'M44', nv(has(gm.f.desl) ? gm.f.desl : m.desl)); set(F, 'N46', n95(gm.f.inst)); const r = ro(gm, 'g'); if (r) { set(F, 'J50', nv(r.mo)); set(F, 'M50', r.r75); if (has(r.m10)) L.push('Megger 10 min: ' + fmt(r.m10) + ' MΩ.'); } }
+    // FP global (frente e verso) + colares (verso)
+    const gf = gv(m, 'fp_rta');
+    if (gf) { const ta = tA(m, gf.f), to = tO(m, gf.f); [[F, 54, 55, 60], [V, 2, 3, 8]].forEach(([sh, r1, r2, rg]) => { set(sh, 'G' + r1, ta); set(sh, 'N' + r1, nv(m.ura)); set(sh, 'G' + r2, to); set(sh, 'N' + r2, n95(gf.f.inst)); const r = ro(gf, 'g'); if (r) { set(sh, 'H' + rg, nv(r.mva)); set(sh, 'K' + rg, nv(r.mw)); set(sh, 'L' + rg, fpOf(r)); set(sh, 'M' + rg, r.fp20); } });
+      ['H0', 'H1', 'H2', 'H3'].forEach((b, i) => { const r = ro(gf, 'c' + b); if (r) { set(V, 'H' + (9 + i), nv(r.mva)); set(V, 'K' + (9 + i), nv(r.mw)); } }); }
+    // TCs
+    const gt = gv(m, 'tc_rta');
+    if (gt) { set(F, gt.f.met === 'Tensão' ? 'K72' : 'F72', 'X'); if (gt.f.ex1) set(F, 'B79', gt.f.ex1); if (gt.f.ex2) set(F, 'B88', gt.f.ex2);
+      gt.g.out.forEach(o => { if (!o.has) return; const j = +o.row.k[1], i = +o.row.k.slice(2), R = (j ? 84 : 75) + i; const pm = String(o.r.pl || '').match(/([\d.,]+)\s*[:/]\s*([\d.,]+)/); if (pm) { set(F, 'G' + R, nv(pm[1])); set(F, 'I' + R, nv(pm[2])); } set(F, 'J' + R, nv(o.r.re)); set(F, 'M' + R, nv(o.r.res)); }); }
+    // resistência (frente e verso)
+    const go = gv(m, 'ohm_rta');
+    if (go) [[F, 94, 96, 99], [V, 14, 16, 19]].forEach(([sh, rt, rm, r0]) => { set(sh, 'E' + rt, tA(m, go.f)); set(sh, 'J' + rt, tO(m, go.f)); set(sh, 'N' + rt, n95(go.f.inst)); set(sh, 'N' + rm, nv(go.f.rcab)); [0, 1, 2].forEach(i => { const r = ro(go, 'f' + i); if (r) { set(sh, 'E' + (r0 + i), nv(r.rm)); set(sh, 'I' + (r0 + i), r.rc); set(sh, 'M' + (r0 + i), r.r75); } }); });
+    // fiação (frente e verso)
+    const gw = gv(m, 'megger_fiacao_rta');
+    if (gw) [[F, 104, 107], [V, 23, 26]].forEach(([sh, rh, r0]) => { set(sh, 'F' + rh, nv(has(gw.f.kv) ? gw.f.kv : 0.5)); set(sh, 'N' + rh, n95(gw.f.inst)); [['26', 'F', 0], ['71', 'F', 1], ['63', 'M', 0], ['tc', 'M', 1]].forEach(([k, c, d]) => { const r = ro(gw, k); if (r) set(sh, c + (r0 + d), nv(r.mo)); }); });
+    // Z0
+    const gz = gv(m, 'z0_rta'), rz = ro(gz, 'z');
+    if (rz) { set(V, 'E32', nv(e.z0)); set(V, 'H32', nv(rz.i)); set(V, 'J32', nv(rz.v)); set(V, 'L32', rz.z0); set(V, 'N32', rz.err); }
+    // rigidez
+    const gg = gv(m, 'rig_oleo');
+    if (gg) { set(V, 'E37', nv(m.ta)); set(V, 'J37', nv(m.ura)); set(V, 'N37', n95(gg.f.inst)); ['a1', 'a2'].forEach((k, i) => { const r = ro(gg, k); if (!r) return; const R = 45 + i; ['D', 'E', 'F', 'G', 'H'].forEach((c, j) => set(V, c + R, nv(r['l' + (j + 1)]))); if (r._P != null) { set(V, 'I' + R, r._P / 3); set(V, 'J' + R, r._P); set(V, 'K' + R, r._Q); } set(V, 'L' + R, r.med); }); }
+    // FP óleo
+    const go2 = gv(m, 'fp_oleo'), rf = go2 && go2.g.out.find(o => o.has);
+    if (rf) { set(V, 'E48', nv(has(go2.f.tamo) ? go2.f.tamo : m.ta)); set(V, 'J48', nv(m.ura)); set(V, 'N48', n95(go2.f.inst)); set(V, 'B52', nv(rf.r.mva)); set(V, 'D52', 1); set(V, 'F52', nv(rf.r.mva)); set(V, 'H52', nv(rf.r.mw)); set(V, 'J52', 1); set(V, 'L52', nv(rf.r.mw)); set(V, 'N52', rf.r.fp); set(V, 'O52', rf.r.fp20); }
+    const gmt = gv(m, 'megger_tc'); if (gmt) { const s = gmt.g.out.filter(o => o.has).map(o => o.row.l + ' P→M ' + (o.r.pm || '—') + ' / P→S ' + (o.r.ps || '—') + ' / S→M ' + (o.r.sm || '—')).join('; '); if (s) L.push('Megger TCs (MΩ): ' + s + '.'); }
+    const gs = gv(m, 'sat_tc'); if (gs) { const s = gs.g.out.filter(o => o.has).map(o => o.row.l + ': ' + SATI.filter(i => has(o.r['i' + i])).map(i => i + ' mA ' + fmt(o.r['i' + i]) + ' V').join(', ')).join('; '); if (s) L.push('Saturação TCs: ' + s + '.'); }
+    putObs(set, V, obsLines(m, L), 'B', rng(54, 60), 115);
+    rodape(set, F, m, 'RTA', 112, 114, 117, { R: 'E', G: 'K' });
+  });
+}
+
+// ---------- TPs (a óleo ou secos) ----------
+async function fichaTP(m) {
+  const e = eqById(m.eq), S = 'frente', seco = e.iso === 'Seco';
+  const a = seco ? 1 : 0, b = seco ? 2 : 0, d = seco ? -21 : 0;
+  return fillTemplate(seco ? 'TPS' : 'TPO', set => {
+    set(S, 'N1', dBR(m.date)); set(S, 'N3', m.os); set(S, 'E5', e.se); set(S, 'L5', e.cod);
+    const tm = { R: 'D7', P: 'H7', G: 'J7' }[m.tipo]; if (tm) set(S, tm, 'X'); else set(S, 'L7', EQ.TP.mt[m.tipo] ? EQ.TP.mt[m.tipo].n : m.tipo);
+    (e.units || []).slice(0, 3).forEach((u, i) => { set(S, ['G9', 'K9', 'O9'][i], u.fase); set(S, ['D10', 'H10', 'L10'][i], u.serie || u.copel); });
+    set(S, 'D12', e.fab); set(S, 'H12', e.tp); set(S, 'K12', nv(e.kv)); set(S, 'N12', nv(e.nbi));
+    set(S, 'D14', nv(e.vp)); set(S, 'J14', nv(e.va)); set(S, 'M14', e.exat); set(S, 'D16', e.vs); set(S, 'M16', e.rel);
+    const kv = pickKey(m, 'vis_tp'), tv = kv && m.tests[kv] && !m.tests[kv].na && (m.tests[kv].u || []);
+    if (tv) tv.slice(0, 3).forEach((u, i) => Object.entries(u || {}).forEach(([it, v]) => { const p = { oleo: [19, 'FGH'], porc: [20, 'FGH'], pin: [21, 'FGH'], ater: [19, 'MNO'], bor: [20, 'MNO'] }[it]; if (p && v && v !== 'N/A') set(S, p[1][i] + (p[0] + a), v); }));
+    const gm = gv(m, 'megger_tp');
+    if (gm) { set(S, 'K' + (23 + b), n95(gm.f.inst)); [0, 1, 2].forEach(i => { const R = 28 + b + 6 * i; let any = false; ['pm', 'ps', 'sm'].forEach((k, j) => { const r = ro(gm, 'u' + i + k); if (r) { any = true; set(S, 'K' + (R + j), nv(r.mo)); } }); if (any) { set(S, 'N' + R, tA(m, gm.f)); set(S, 'O' + R, nv(m.ura)); } }); }
+    if (!seco) { const gf = gv(m, 'fp_tp'); if (gf) { set(S, 'E47', tA(m, gf.f)); set(S, 'I47', nv(m.ura)); set(S, 'M47', n95(gf.f.inst)); [0, 1, 2].forEach(i => ['g', 'h1', 'h2', 'c1', 'c2'].forEach((k, j) => { const r = ro(gf, 'u' + i + k), R = 52 + 6 * i + j; if (!r) return; set(S, 'J' + R, nv(r.mva)); set(S, 'M' + R, nv(r.mw)); if (j < 3) { set(S, 'N' + R, fpOf(r)); set(S, 'O' + R, r.fp20); } })); } }
+    const gr = gv(m, 'rt_tp');
+    if (gr) { set(S, 'K' + (71 + d), n95(gr.f.inst)); if (gr.f.pol) set(S, (gr.f.pol === 'Aditiva' ? 'O' : 'K') + (73 + d), 'X'); [0, 1, 2].forEach(i => [1, 2, 3].forEach(n => { const r = ro(gr, 'u' + i + 'e' + n); if (!r) return; const R = 78 + d + 4 * i, [cb, cc, ce] = [['D', 'F', 'G'], ['H', 'J', 'K'], ['L', 'N', 'O']][n - 1]; if (r.bor) set(S, cb + R, r.bor); set(S, cc + R, nv(r.rc)); set(S, ce + R, nv(r.re)); })); }
+    const go = gv(m, 'ohm_tp');
+    if (go) { set(S, 'E' + (91 + d), tA(m, go.f)); set(S, 'J' + (91 + d), nv(m.desl)); set(S, 'N' + (91 + d), n95(go.f.inst)); set(S, 'N' + (93 + d), nv(go.f.rcab)); [0, 1, 2].forEach(i => [1, 2, 3].forEach(n => { const r = ro(go, 'u' + i + 'e' + n); if (!r) return; const R = 98 + d + 4 * i, [cb, cm, cc] = [['D', 'F', 'G'], ['H', 'J', 'K'], ['L', 'N', 'O']][n - 1]; if (r.bor) set(S, cb + R, r.bor); set(S, cm + R, nv(r.rm)); set(S, cc + R, r.rc); })); }
+    const L = []; if (go && go.g.ctx.t != null) { const s = []; [0, 1, 2].forEach(i => [1, 2, 3].forEach(n => { const r = ro(go, 'u' + i + 'e' + n); if (r && r.r75 != null) s.push('TP' + (i + 1) + '/E' + n + ' ' + fmt(r.r75, 4)); })); if (s.length) L.push('Resistência a 75 °C (Ω): ' + s.join('; ') + '.'); }
+    putObs(set, S, obsLines(m, L, ['vis_tp']), 'B', rng(111 + d, 123 + d), 115);
+    rodape(set, S, m, 'TP', 124 + d, 126 + d, 129 + d, { R: 'E', P: 'H', G: 'K' });
+  });
+}
+const tplKey = e => e.tipo === 'TP' ? (e.iso === 'Seco' ? 'TPS' : 'TPO') : e.tipo;
+const FICHAS = { REG: fichaREG, ADR: fichaADR, TFV: fichaTFV, RTA: fichaRTA, TP: fichaTP };
 
 }
 </script>
